@@ -15,6 +15,7 @@
     </div>
     <div class="flex gap-1.5">
       <Button
+        v-if="canEmail"
         variant="ghost"
         :class="[
           showEmailBox ? '!bg-surface-gray-4 hover:!bg-surface-gray-3' : '',
@@ -61,6 +62,7 @@
           newEmailEditor.bccEmails = []
           newEmailEditor.cc = false
           newEmailEditor.bcc = false
+          newEmailEditor.inReplyTo = ''
           newEmail = ''
         },
       }"
@@ -123,6 +125,7 @@ import { ref, watch, computed } from 'vue'
 
 const props = defineProps({
   doctype: { type: String, default: 'CRM Lead' },
+  canEmail: { type: Boolean, default: true },
 })
 
 const doc = defineModel({ type: Object, default: () => ({}) })
@@ -293,6 +296,7 @@ async function sendMail(sendAfter = null) {
     sender: fromEmail,
     sender_full_name: getUser()?.full_name || undefined,
     send_after: sendAfter || undefined,
+    in_reply_to: newEmailEditor.value.inReplyTo || undefined,
   })
 }
 
@@ -388,6 +392,7 @@ async function afterSend(sending) {
     return false
   }
   newEmail.value = ''
+  newEmailEditor.value.inReplyTo = ''
   attachments.value = []
   reload.value = true
   emit('scroll')
@@ -436,19 +441,19 @@ function openCommentBox() {
   showCommentBox.value = true
 }
 
-function openEmailBox() {
+// `to`, when given, replaces the recipients, as when a contact's email opens it
+function openEmailBox(to) {
   if (showCommentBox.value) showCommentBox.value = false
   showEmailBox.value = true
+  if (typeof to === 'string' && to) newEmailEditor.value.toEmails = [to]
 }
 
 // A composer holding only the signature counts as empty
 const hasDraft = computed(() => {
+  if (attachments.value.length) return true
   const text = (html) => htmlToText(html || '').replace(/\s+/g, '')
   const content = text(newEmail.value)
-  return (
-    !!attachments.value.length ||
-    (!!content && content !== text(signature.data))
-  )
+  return !!content && content !== text(signature.data)
 })
 
 // Puts a cancelled scheduled email back in the composer
@@ -464,6 +469,7 @@ function restoreDraft(draft) {
   // The draft already carries its signature
   signatureAdded.value = true
   editor.subject = draft.subject
+  editor.inReplyTo = draft.in_reply_to || ''
   editor.toEmails = split(draft.recipients)
   editor.ccEmails = split(draft.cc)
   editor.bccEmails = split(draft.bcc)

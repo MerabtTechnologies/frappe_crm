@@ -111,32 +111,37 @@
               @update:modelValue="updateActiveView($event)"
             />
 
-            <Link
+            <Autocomplete
+              v-if="people.data?.length > 1"
               class="form-control"
-              :value="getUser(currentUser).full_name"
-              doctype="User"
-              :placeholder="__('John Doe')"
-              :filters="{
-                name: ['in', users.data.crmUsers?.map((user) => user.name)],
-                ignore_user_type: 1,
-              }"
-              :hideMe="true"
-              @change="(option) => updateUser(option)"
+              :modelValue="currentUser"
+              :options="peopleOptions"
+              @update:modelValue="
+                (option) => option && updateUser(option.value)
+              "
             >
               <template #prefix>
-                <UserAvatar class="mr-2 !h-4 !w-4" :user="currentUser" />
+                <span
+                  v-if="currentUser === TEAM"
+                  class="lucide-users mr-2 size-4 text-ink-gray-6"
+                  aria-hidden="true"
+                />
+                <UserAvatar v-else class="mr-2 !h-4 !w-4" :user="currentUser" />
               </template>
               <template #item-prefix="{ option }">
-                <UserAvatar class="mr-2" :user="option.value" size="sm" />
+                <span
+                  v-if="option.value === TEAM"
+                  class="lucide-users mr-2 size-4 text-ink-gray-6"
+                  aria-hidden="true"
+                />
+                <UserAvatar
+                  v-else
+                  class="mr-2"
+                  :user="option.value"
+                  size="sm"
+                />
               </template>
-              <template #item-label="{ option }">
-                <Tooltip :text="option.value">
-                  <div class="cursor-pointer text-ink-gray-9">
-                    {{ getUser(option.value).full_name }}
-                  </div>
-                </Tooltip>
-              </template>
-            </Link>
+            </Autocomplete>
           </div>
         </div>
       </template>
@@ -172,7 +177,7 @@ import CalendarEventPanel from '@/components/Calendar/CalendarEventPanel.vue'
 import ViewBreadcrumbs from '@/components/ViewBreadcrumbs.vue'
 import LayoutHeader from '@/components/LayoutHeader.vue'
 import ShortcutTooltip from '@/components/ShortcutTooltip.vue'
-import Link from '@/components/Controls/Link.vue'
+import Autocomplete from '@/components/frappe-ui/Autocomplete.vue'
 import { sessionStore } from '@/stores/session'
 import { usersStore } from '@/stores/users'
 import { globalStore } from '@/stores/global'
@@ -183,9 +188,10 @@ import {
   dayjs,
   dayjsLocal,
   DatePicker,
-  Tooltip,
   call,
+  createResource,
   toast,
+  usePageMeta,
 } from 'frappe-ui'
 import {
   Calendar,
@@ -193,7 +199,7 @@ import {
 } from 'frappe-ui/experimental'
 import { onMounted, ref, computed, provide, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
-import { activeSettingsPage, showSettings } from '@/composables/settings'
+import { openSettings } from '@/composables/settings'
 import {
   EVENT_LIST_URL,
   endDateFor,
@@ -208,13 +214,14 @@ import {
 const { user } = sessionStore()
 
 function openBookingPages() {
-  activeSettingsPage.value = __('Booking Pages')
-  showSettings.value = true
+  openSettings('booking-pages')
 }
 const { $dialog } = globalStore()
-const { settings } = getSettings()
-const { users, getUser } = usersStore()
+const { settings, brand } = getSettings()
+const { getUser } = usersStore()
 const route = useRoute()
+
+usePageMeta(() => ({ title: __('Calendar'), icon: brand.favicon }))
 
 const modeMap = {
   Daily: 'Day',
@@ -229,6 +236,29 @@ const defaultMode = computed(() => {
 const calendar = ref(null)
 const activeRangeKey = ref('')
 const currentUser = ref(user)
+
+// picking it shows everyone in the user's sales team at once
+const TEAM = '__team__'
+
+const people = createResource({
+  url: 'crm.api.event.get_calendar_people',
+  auto: true,
+})
+
+const peopleOptions = computed(() => [
+  {
+    group: 'team',
+    hideLabel: true,
+    items: [{ label: __('My team'), value: TEAM }],
+  },
+  {
+    group: __('People'),
+    items: (people.data || []).map((name) => ({
+      label: getUser(name).full_name,
+      value: name,
+    })),
+  },
+])
 
 async function updateUser(u) {
   currentUser.value = u
@@ -255,6 +285,12 @@ function buildEventFilters(range) {
 }
 
 function buildEventOrFilters() {
+  if (currentUser.value === TEAM) {
+    return [
+      ['owner', 'in', people.data],
+      ['Event Participants', 'email', 'in', people.data],
+    ]
+  }
   return [
     ['owner', '=', currentUser.value],
     ['Event Participants', 'email', '=', currentUser.value],
@@ -303,6 +339,7 @@ const events = createListResource({
         referenceDoctype: ev.reference_doctype,
         referenceDocname: ev.reference_docname,
         booking: bookingOf(ev),
+        bookingDetails: ev.booking_details || null,
       }))
       .filter(
         (ev, index, self) => index === self.findIndex((e) => e.id === ev.id),
@@ -333,7 +370,14 @@ function openEvent(e, nextMode, reloadEvent = false) {
   if (!_e?.id || isTempEvent(_e.id)) return
   removeTempEvents()
   showEventPanel.value = true
-  event.value = { id: _e.id, reloadEvent }
+  // the panel loads the Event doc, which has no booking. Left undefined when the
+  // list hasn't loaded this event (opened by link), so the panel fetches it
+  const listed = events.data?.find((ev) => ev.id === _e.id)
+  event.value = {
+    id: _e.id,
+    reloadEvent,
+    bookingDetails: listed ? listed.bookingDetails : undefined,
+  }
   activeEvent.value = _e.id
   mode.value = nextMode
 }
@@ -373,7 +417,9 @@ function createEvent(_event) {
   const payload = { ...buildEventPayload(_event), sync_with_google_calendar: 1 }
   events.insert.submit(payload, {
     onSuccess: async (e) => {
-      await updateUser(user)
+      // the team view already shows the user's own events
+      if (currentUser.value === TEAM) await events.reload()
+      else await updateUser(user)
       toast.success(__('Event created successfully'))
       showDetails({ id: e.name })
     },
@@ -411,16 +457,6 @@ async function updateEvent(_event, afterDrag = false) {
   }
 
   if (!mode.value || mode.value == 'edit' || mode.value === 'details') {
-    // Ensure Contacts exist for participants referencing a new/unknown Contact, if not create them
-    if (
-      Array.isArray(_event.event_participants) &&
-      _event.event_participants.length
-    ) {
-      _event.event_participants = await ensureParticipantContacts(
-        _event.event_participants,
-      )
-    }
-
     const submit = () =>
       events.setValue.submit(
         { name: _event.id, ...buildEventPayload(_event) },
@@ -647,34 +683,5 @@ function getFromToTime(time) {
     `${pad(fromHour)}:${pad(fromMinute)}`,
     `${pad(toHour)}:${pad(fromMinute)}`,
   ]
-}
-
-async function ensureParticipantContacts(participants) {
-  if (!Array.isArray(participants) || !participants.length) return participants
-  const updated = []
-  for (const part of participants) {
-    const p = { ...part }
-    try {
-      if (
-        p.reference_doctype === 'Contact' &&
-        (!p.reference_docname || p.reference_docname === 'new') &&
-        p.email
-      ) {
-        const firstName = p.email.split('@')[0] || p.email
-        const contactDoc = await call('frappe.client.insert', {
-          doc: {
-            doctype: 'Contact',
-            first_name: firstName,
-            email_ids: [{ email_id: p.email, is_primary: 1 }],
-          },
-        })
-        if (contactDoc?.name) p.reference_docname = contactDoc.name
-      }
-    } catch (e) {
-      console.error('Failed creating contact for participant', p.email, e)
-    }
-    updated.push(p)
-  }
-  return updated
 }
 </script>

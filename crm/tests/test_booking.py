@@ -8,6 +8,7 @@ from crm.api.booking import (
 	SlotUnavailableError,
 	book,
 	cancel_booking,
+	custom_link,
 	get_slots,
 	reschedule_booking,
 	to_iso,
@@ -133,6 +134,19 @@ class TestBooking(IntegrationTestCase):
 		slots = self.slots_on_monday()
 		self.assertEqual(slots, [to_iso(self.at(9, m)) for m in (0, 30, 60, 90, 120, 150)])
 
+	def test_slots_sorted_when_hours_rows_are_not(self):
+		page = self.make_page(
+			[HOSTS[0]],
+			availability=[
+				{"workday": "Monday", "start_time": "14:00:00", "end_time": "15:00:00"},
+				{"workday": "Monday", "start_time": "09:00:00", "end_time": "10:00:00"},
+			],
+		)
+		# a meeting in the afternoon still blocks its slot when the morning row comes last
+		self.add_event(HOSTS[0], self.at(14, 30), self.at(15))
+		slots = self.slots_on_monday(page)
+		self.assertEqual(slots, [to_iso(self.at(9)), to_iso(self.at(9, 30)), to_iso(self.at(14))])
+
 	def test_events_and_buffer_block_slots(self):
 		self.add_event(HOSTS[0], self.at(10), self.at(10, 30))
 		self.assertNotIn(to_iso(self.at(10)), self.slots_on_monday())
@@ -143,6 +157,30 @@ class TestBooking(IntegrationTestCase):
 		for blocked in (self.at(9, 30), self.at(10), self.at(10, 30)):
 			self.assertNotIn(to_iso(blocked), slots)
 		self.assertIn(to_iso(self.at(9)), slots)
+
+	def test_slots_can_step_by_meeting_plus_buffer(self):
+		# 10:00-13:00 with 60-minute meetings and buffer fits two meetings, not one at 11:00
+		page = self.make_page(
+			[HOSTS[0]],
+			duration=60,
+			buffer=60,
+			slot_includes_buffer=1,
+			availability=[{"workday": "Monday", "start_time": "10:00:00", "end_time": "13:00:00"}],
+		)
+		self.assertEqual(self.slots_on_monday(page), [to_iso(self.at(h)) for h in (10, 12)])
+		self.book_as_guest(self.at(10), page=page)
+		self.assertEqual(self.slots_on_monday(page), [to_iso(self.at(12))])
+
+	def test_a_set_interval_wins_over_meeting_plus_buffer(self):
+		page = self.make_page(
+			[HOSTS[0]],
+			duration=60,
+			buffer=60,
+			slot_interval=60,
+			slot_includes_buffer=1,
+			availability=[{"workday": "Monday", "start_time": "10:00:00", "end_time": "13:00:00"}],
+		)
+		self.assertEqual(self.slots_on_monday(page), [to_iso(self.at(h)) for h in (10, 11, 12)])
 
 	def test_weekly_repeating_event_blocks_slots(self):
 		week_before = self.at(11, days=-7)
@@ -183,8 +221,7 @@ class TestBooking(IntegrationTestCase):
 		event = frappe.get_doc("Event", booking.event)
 		self.assertEqual(event.owner, HOSTS[0])
 		self.assertEqual(event.reference_docname, lead.name)
-		# the guest gets the CRM's .ics; as a participant they would get its reminders too
-		self.assertEqual(event.event_participants, [])
+		self.assertEqual([p.email for p in event.event_participants], ["visitor@example.com"])
 		self.assertEqual(frappe.utils.get_datetime(event.starts_on), to_system(self.at(9)))
 
 		self.assertNotIn(to_iso(self.at(9)), self.slots_on_monday())
@@ -449,6 +486,205 @@ class TestBooking(IntegrationTestCase):
 		self.page.location = "javascript:alert(1)"
 		with self.assertRaises(frappe.ValidationError):
 			self.page.save()
+		self.page.location = "https://meet.example/team"
+		self.page.hosts[0].meeting_link = "javascript:alert(1)"
+		with self.assertRaises(frappe.ValidationError):
+			self.page.save()
+
+	def test_a_one_host_custom_link_page_needs_a_link(self):
+		def save(location="", link=""):
+			page = frappe.get_doc("CRM Booking Page", self.page.name)
+			page.location_type, page.location, page.hosts[0].meeting_link = "Custom link", location, link
+			page.save()
+			return page
+
+		with self.assertRaises(frappe.ValidationError):
+			save()
+		# an address left from In person is kept but never used as a meeting room
+		with self.assertRaises(frappe.ValidationError):
+			save(location="12 Main Street")
+		page = save(location="12 Main Street", link="https://meet.example/a")
+		self.assertEqual(custom_link(page, HOSTS[0]), "https://meet.example/a")
+		page.hosts[0].meeting_link = ""
+		self.assertEqual(custom_link(page, HOSTS[0]), "")
+
+	def test_each_host_gets_their_own_link_at_the_same_time(self):
+		page = self.make_page(HOSTS, location_type="Phone call")
+
+		def save_links(*links):
+			doc = frappe.get_doc("CRM Booking Page", page.name)
+			doc.location_type = "Custom link"
+			for host, link in zip(doc.hosts, links, strict=True):
+				host.meeting_link = link
+			doc.save()
+			return doc
+
+		# with more than one host, a missing or shared link would put two meetings in one room
+		with self.assertRaises(frappe.ValidationError):
+			save_links("https://meet.example/first", "")
+		with self.assertRaises(frappe.ValidationError):
+			save_links("https://meet.example/first", "https://meet.example/first/")
+		page = save_links("https://meet.example/first", "https://meet.example/second")
+
+		first = self.book_as_guest(self.at(9), "a@example.com", page)
+		second = self.book_as_guest(self.at(9), "b@example.com", page)
+		links = {
+			frappe.db.get_value("CRM Booking", {"token": r["token"]}, "host"): r["meeting_link"]
+			for r in (first, second)
+		}
+		self.assertEqual(
+			links, {HOSTS[0]: "https://meet.example/first", HOSTS[1]: "https://meet.example/second"}
+		)
+		event = frappe.db.get_value("CRM Booking", {"token": first["token"]}, "event")
+		self.assertEqual(frappe.db.get_value("Event", event, "location"), "https://meet.example/first")
+
+	def test_a_page_from_before_host_links_still_saves(self):
+		page = self.make_page(HOSTS, location_type="Phone call")
+		# as saved before host links existed: one shared custom link
+		frappe.db.set_value(
+			"CRM Booking Page",
+			page.name,
+			{"location_type": "Custom link", "location": "https://meet.example/team"},
+		)
+		page = frappe.get_doc("CRM Booking Page", page.name)
+		page.description = "Meet the team"
+		page.save()
+		page.hosts[0].meeting_link = "https://meet.example/first"
+		with self.assertRaises(frappe.ValidationError):
+			page.save()
+
+	def test_a_one_host_page_link_moves_to_its_host(self):
+		from crm.patches.v1_0.move_booking_page_links_to_hosts import execute
+
+		one, shared = self.make_page([HOSTS[0]]), self.make_page(HOSTS)
+		for page in (one, shared):
+			frappe.db.set_value(
+				"CRM Booking Page",
+				page.name,
+				{"location_type": "Custom link", "location": "https://meet.example/" + page.name},
+			)
+		execute()
+		one, shared = (
+			frappe.get_doc("CRM Booking Page", one.name),
+			frappe.get_doc("CRM Booking Page", shared.name),
+		)
+		self.assertEqual((one.location, one.hosts[0].meeting_link), ("", "https://meet.example/" + one.name))
+		self.assertEqual(shared.location, "https://meet.example/" + shared.name)
+		self.assertFalse(any(h.meeting_link for h in shared.hosts))
+
+	def test_a_shared_link_is_never_in_two_meetings_at_once(self):
+		page = self.make_page(HOSTS, location_type="Phone call")
+		# a page saved before host links existed: both hosts fall back to one link
+		frappe.db.set_value(
+			"CRM Booking Page",
+			page.name,
+			{"location_type": "Custom link", "location": "https://meet.example/team"},
+		)
+		page = frappe.get_doc("CRM Booking Page", page.name)
+		self.book_as_guest(self.at(9), "a@example.com", page)
+		self.assertNotIn(to_iso(self.at(9)), self.slots_on_monday(page))
+		with self.assertRaises(SlotUnavailableError):
+			self.book_as_guest(self.at(9), "b@example.com", page)
+
+	def test_a_booking_keeps_its_link_when_the_host_link_changes(self):
+		from crm.api.booking import get_booking
+
+		page = self.custom_link_page(HOSTS[0], "https://meet.example/old")
+		token = self.book_as_guest(self.at(9), page=page)["token"]
+		page.hosts[0].meeting_link = "https://meet.example/new"
+		page.save()
+		self.assertEqual(get_booking(token)["meeting_link"], "https://meet.example/old")
+
+	def custom_link_page(self, host, link):
+		page = self.make_page([host], location_type="Phone call")
+		page.location_type = "Custom link"
+		page.hosts[0].meeting_link = link
+		page.save()
+		return page
+
+	def test_two_pages_never_share_a_link_at_the_same_time(self):
+		first = self.custom_link_page(HOSTS[0], "https://meet.example/room")
+		second = self.custom_link_page(HOSTS[1], "https://meet.example/room/")
+		self.book_as_guest(self.at(9), "a@example.com", first)
+		with self.assertRaises(SlotUnavailableError):
+			self.book_as_guest(self.at(9), "b@example.com", second)
+
+	def test_a_moved_booking_checks_the_link_it_was_booked_with(self):
+		first = self.custom_link_page(HOSTS[0], "https://meet.example/old")
+		token = self.book_as_guest(self.at(9), "a@example.com", first)["token"]
+		first.hosts[0].meeting_link = "https://meet.example/new"
+		first.save()
+		second = self.custom_link_page(HOSTS[1], "https://meet.example/old")
+		self.book_as_guest(self.at(10), "b@example.com", second)
+		frappe.set_user("Guest")
+		try:
+			with self.assertRaises(SlotUnavailableError):
+				reschedule_booking(token, to_iso(self.at(10)))
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_a_booking_keeps_its_link_when_the_page_location_changes(self):
+		from crm.api.booking import get_booking
+
+		page = self.custom_link_page(HOSTS[0], "https://meet.example/old")
+		token = self.book_as_guest(self.at(9), page=page)["token"]
+		page.location_type = "Phone call"
+		page.save()
+		self.assertEqual(get_booking(token)["meeting_link"], "https://meet.example/old")
+
+	def test_a_moved_booking_checks_its_link_after_the_page_location_changes(self):
+		first = self.custom_link_page(HOSTS[0], "https://meet.example/old")
+		token = self.book_as_guest(self.at(9), "a@example.com", first)["token"]
+		first.location_type = "Phone call"
+		first.save()
+		second = self.custom_link_page(HOSTS[1], "https://meet.example/old")
+		self.book_as_guest(self.at(10), "b@example.com", second)
+		frappe.set_user("Guest")
+		try:
+			with self.assertRaises(SlotUnavailableError):
+				reschedule_booking(token, to_iso(self.at(10)))
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_an_in_person_address_is_not_a_meeting_link(self):
+		in_person = self.make_page([HOSTS[0]], location_type="Phone call")
+		in_person.location_type = "In person"
+		in_person.location = "https://maps.example/office"
+		in_person.save()
+		result = self.book_as_guest(self.at(9), "a@example.com", in_person)
+		self.assertEqual(result["meeting_link"], "")
+		self.assertFalse(frappe.db.get_value("CRM Booking", {"token": result["token"]}, "meeting_link"))
+		# a custom-link page using the same text isn't blocked by the in-person meeting
+		custom = self.custom_link_page(HOSTS[1], "https://maps.example/office")
+		self.book_as_guest(self.at(9), "b@example.com", custom)
+
+	def test_bookings_lock_their_meeting_link(self):
+		from crm.api import booking as booking_api
+
+		page = self.custom_link_page(HOSTS[0], "https://meet.example/room/")
+		locked = []
+		real_lock_hosts = booking_api.lock_hosts
+
+		def record(names):
+			locked.append(set(names))
+			real_lock_hosts(names)
+
+		with patch.object(booking_api, "lock_hosts", record):
+			token = self.book_as_guest(self.at(9), page=page)["token"]
+			frappe.set_user("Guest")
+			try:
+				reschedule_booking(token, to_iso(self.at(10)))
+			finally:
+				frappe.set_user("Administrator")
+		self.assertEqual(len(locked), 2)
+		for names in locked:
+			self.assertIn("link:https://meet.example/room", names)
+
+	def test_a_single_host_uses_the_page_link(self):
+		self.page.location_type = "Custom link"
+		self.page.location = "https://meet.example/team"
+		self.page.save()
+		self.assertEqual(self.book_as_guest(self.at(9))["meeting_link"], "https://meet.example/team")
 
 	def test_visitor_text_in_titles_and_invites_stays_harmless(self):
 		from crm.api.booking import ics, plain
@@ -986,27 +1222,98 @@ class TestBooking(IntegrationTestCase):
 		self.assertFalse(frappe.db.exists("Event", own.name))
 		self.assertTrue(frappe.db.exists("Event", other.name))
 
-	def test_a_synced_meeting_never_has_google_mail_the_guest(self):
-		"""Google mails a meeting's description, which holds the guest's own answers, to
-		every participant from the host's account; the guest gets the CRM's .ics instead."""
+	def test_a_synced_meeting_lets_google_invite_the_guest(self):
+		"""Google invites the guest, so the CRM's email leaves out its own .ics."""
 		self.connect_google(HOSTS[0])
+
+		def synced(doc, method=None):
+			frappe.db.set_value("Event", doc.name, "google_calendar_event_id", "google-1")
+
 		with (
 			patch("crm.api.booking.fetch_google_busy", return_value=[]),
 			patch(
-				"frappe.integrations.doctype.google_calendar.google_calendar.insert_event_in_google_calendar"
+				"frappe.integrations.doctype.google_calendar.google_calendar.insert_event_in_google_calendar",
+				side_effect=synced,
 			),
 		):
 			booking = self.booking_for(self.book_as_guest(self.at(9), "someone-else@example.com"))
 		event = frappe.get_doc("Event", booking.event)
 		self.assertTrue(event.sync_with_google_calendar)
-		self.assertEqual(event.event_participants, [])
+		self.assertEqual([p.email for p in event.event_participants], ["someone-else@example.com"])
 		self.assertEqual(event.reference_docname, booking.reference_docname)
 		messages = frappe.get_all(
 			"Email Queue",
 			filters={"reference_doctype": "CRM Booking", "reference_name": booking.name},
 			pluck="message",
 		)
+		self.assertTrue(messages)
+		self.assertFalse(any("invite.ics" in m for m in messages))
+
+	def test_a_cancel_google_rejects_still_sends_the_guest_an_ics(self):
+		"""If Google can't cancel the meeting it never mails the guest, so the CRM's email carries the .ics."""
+		self.connect_google(HOSTS[0])
+
+		def synced(doc, method=None):
+			frappe.db.set_value("Event", doc.name, "google_calendar_event_id", "google-1")
+
+		with (
+			patch("crm.api.booking.fetch_google_busy", return_value=[]),
+			patch(
+				"frappe.integrations.doctype.google_calendar.google_calendar.insert_event_in_google_calendar",
+				side_effect=synced,
+			),
+		):
+			result = self.book_as_guest(self.at(9), "someone-else@example.com")
+		booking = self.booking_for(result)
+		frappe.db.delete("Email Queue", {"reference_doctype": "CRM Booking", "reference_name": booking.name})
+		with patch(
+			"frappe.integrations.doctype.google_calendar.google_calendar.update_event_in_google_calendar",
+			side_effect=Exception("token revoked"),
+		):
+			cancel_booking(result["token"])
+		self.assertEqual(frappe.db.get_value("Event", booking.event, "status"), "Cancelled")
+		messages = frappe.get_all(
+			"Email Queue",
+			filters={"reference_doctype": "CRM Booking", "reference_name": booking.name},
+			pluck="message",
+		)
 		self.assertTrue(any("invite.ics" in m for m in messages))
+
+	def test_a_guest_typing_a_users_email_is_not_an_attendee(self):
+		"""A colleague's email isn't added, or the meeting would land on their calendar."""
+		booking = self.booking_for(self.book_as_guest(self.at(9), HOSTS[1]))
+		self.assertEqual(frappe.get_doc("Event", booking.event).event_participants, [])
+
+	def test_answers_stay_off_the_meeting_description(self):
+		"""Google mails the description to every attendee; the answers are shown from the booking."""
+		from crm.api.event import get_event
+
+		self.add_fields()
+		booking = self.booking_for(self.book_as_guest(self.at(9), values={"organization": "Acme"}))
+		self.assertNotIn("Acme", frappe.db.get_value("Event", booking.event, "description") or "")
+		details = get_event(booking.event)["booking_details"]
+		self.assertEqual(details["email"], "visitor@example.com")
+		self.assertEqual(details["answers"]["Company"], "Acme")
+
+	def test_crm_reminders_leave_the_guest_to_the_booking_page(self):
+		"""A booking page sends its guest reminders of its own."""
+		from crm.api.event import _send_email_notification
+
+		booking = self.booking_for(self.book_as_guest(self.at(9)))
+		notification = frappe._dict(
+			event_name=booking.event,
+			subject="Meeting",
+			owner=HOSTS[0],
+			event_participants=["visitor@example.com"],
+		)
+		with (
+			patch("crm.api.event._claim_new_recipients", side_effect=lambda n, i, r: r),
+			patch("frappe.sendmail") as sendmail,
+		):
+			_send_email_notification(
+				notification, frappe.utils.get_datetime(booking.starts_on), 10, "minutes"
+			)
+		self.assertEqual(sendmail.call_args.kwargs["recipients"], [HOSTS[0]])
 
 	def test_a_meeting_cancelled_in_google_cancels_its_booking(self):
 		from crm.api.booking import cancel_bookings_closed_elsewhere

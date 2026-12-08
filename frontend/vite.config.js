@@ -1,22 +1,18 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueJsx from '@vitejs/plugin-vue-jsx'
-import fs from 'fs'
 import path from 'path'
 import { VitePWA } from 'vite-plugin-pwa'
 import frappeui from 'frappe-ui/vite'
+import { whatsappUISource } from './whatsapp-ui.js'
+import {
+  absentCodePackAliases,
+  frameworkUIExportAliases,
+} from './framework-ui.js'
 
 // https://vitejs.dev/config/
-// The whatsapp app is optional: without it beside CRM, its UI is swapped for a
-// stand-in and WhatsApp stays hidden until CRM is built again with the app.
-const whatsappUI = path.resolve(import.meta.dirname, '../../whatsapp/ui/src')
-const hasWhatsAppUI = fs.existsSync(whatsappUI)
-
 export default defineConfig(() => {
   const config = {
-    define: {
-      __WHATSAPP_UI__: JSON.stringify(hasWhatsAppUI),
-    },
     plugins: [
       vue(),
       vueJsx(),
@@ -65,25 +61,29 @@ export default defineConfig(() => {
       }),
     ],
     resolve: {
-      alias: {
-        '@': path.resolve(import.meta.dirname, 'src'),
+      alias: [
+        { find: '@', replacement: path.resolve(import.meta.dirname, 'src') },
+        // ahead of '@framework/ui': the exact subpaths its package.json exports
+        ...frameworkUIExportAliases(),
+        ...absentCodePackAliases(),
         // ahead of '@framework/ui': the island lives outside ui/src
-        '@framework/ui/island': path.resolve(
-          import.meta.dirname,
-          '../../frappe/ui/island',
-        ),
+        {
+          find: '@framework/ui/island',
+          replacement: path.resolve(
+            import.meta.dirname,
+            '../../frappe/ui/island',
+          ),
+        },
         // point at the package src dir (not index.ts) so subpath imports like
         // `@whatsapp/ui/components/Messages` resolve to a real file
-        '@whatsapp/ui': hasWhatsAppUI
-          ? whatsappUI
-          : path.resolve(import.meta.dirname, 'src/whatsapp/unavailable.js'),
+        { find: '@whatsapp/ui', replacement: whatsappUISource() },
         // same shape for @framework/ui: its account form pieces (Grid, Link) are
         // what @whatsapp/ui's AccountForm is built on
-        '@framework/ui': path.resolve(
-          import.meta.dirname,
-          '../../frappe/ui/src',
-        ),
-      },
+        {
+          find: '@framework/ui',
+          replacement: path.resolve(import.meta.dirname, '../../frappe/ui/src'),
+        },
+      ],
       // ensure the linked @whatsapp/ui package reuses the host app's single copy of each peer:
       // the symlinked source has no node_modules of its own, so dedupe resolves its imports
       // (`dompurify`, and the peers below) to the host's copy.
@@ -112,6 +112,9 @@ export default defineConfig(() => {
         'leaflet.locatecontrol',
         // ConditionBuilder's drag handles; resolved from the host for the same reason
         'vuedraggable',
+        // AutomationCanvas's flow editor; resolved from the host for the same reason
+        '@vue-flow/core',
+        '@vue-flow/background',
         '@tiptap/core',
         '@tiptap/pm',
         '@tiptap/vue-3',
@@ -119,8 +122,23 @@ export default defineConfig(() => {
         'prosemirror-state',
         'prosemirror-view',
         'prosemirror-transform',
+        '@codemirror/state',
         '@codemirror/view',
+        '@codemirror/autocomplete',
+        '@codemirror/commands',
+        '@codemirror/language',
+        '@codemirror/search',
+        // the kit's Code field: JSON lint and the JSON and Markdown grammars
+        '@codemirror/lang-json',
+        '@codemirror/lang-markdown',
+        '@codemirror/lint',
+        // the grammars' parser and tags: a nested copy breaks highlighting ("tags is not iterable")
+        '@lezer/common',
+        '@lezer/highlight',
+        '@lezer/lr',
         'marked',
+        // the kit's Text Editor read view highlights code blocks with it (lazy)
+        'lowlight',
       ],
     },
     optimizeDeps: {
@@ -134,6 +152,14 @@ export default defineConfig(() => {
         'prosemirror-view',
         'lowlight',
         'interactjs',
+        // frappe-ui's code editor imports these as source; bundled together they
+        // share one @codemirror/state, which CodeMirror checks with instanceof
+        '@codemirror/state',
+        '@codemirror/view',
+        '@codemirror/autocomplete',
+        '@codemirror/commands',
+        '@codemirror/language',
+        '@codemirror/search',
       ],
       // frappe-ui ships source: pre-bundling it bundles the editor's scripts but
       // leaves its .vue files outside, so the editor code loads twice

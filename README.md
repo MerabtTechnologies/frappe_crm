@@ -89,10 +89,13 @@ The motivation behind building Frappe CRM stems from the need for a simple, cust
 ### Compatibility
 This app is compatible with the following versions of Frappe and ERPNext:
 
-| CRM branch            | Stability | Frappe branch        | ERPNext branch       |
-| :-------------------- | :-------- | :------------------- | :------------------- |
-| main - v1.x           | stable    | v15.x & v16.x        | v15.x & v16.x        |
-| develop - future/v2.x | unstable  | develop - future/v17 | develop - future/v17 |
+| CRM branch | Stability | Frappe branch | ERPNext branch |
+| :--------- | :-------- | :------------ | :------------- |
+| version-15 | stable    | version-15    | version-15     |
+| version-16 | stable    | version-16    | version-16     |
+| develop    | unstable  | develop       | develop        |
+
+`main` stopped at v1.92 and gets no more updates. Move to `version-15` or `version-16`, the one that matches your Frappe version.
 
 ## Getting Started (Production)
 
@@ -100,7 +103,7 @@ This app is compatible with the following versions of Frappe and ERPNext:
 
 Get started with your personal or business site with a few clicks on Frappe Cloud - our official hosting service.
 <div>
-	<a href="https://frappecloud.com/crm/signup" target="_blank">
+	<a href="https://dashboard.frappe.io/dashboard/signup?product=crm" target="_blank">
 		<picture>
 			<source media="(prefers-color-scheme: dark)" srcset="https://frappe.io/files/try-on-fc-white.png">
 			<img src="https://frappe.io/files/try-on-fc-black.png" alt="Try on Frappe Cloud" height="28" />

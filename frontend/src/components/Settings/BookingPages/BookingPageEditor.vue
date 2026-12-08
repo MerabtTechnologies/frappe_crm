@@ -1,7 +1,9 @@
 <template>
   <div class="flex h-full flex-col text-ink-gray-8">
-    <div class="flex items-center justify-between px-6 pt-8 pb-4">
-      <div class="flex min-w-0 items-center gap-2">
+    <div
+      class="flex items-center justify-between px-4 pt-3 pb-1 sm:px-6 sm:pt-8 sm:pb-4"
+    >
+      <div class="flex min-w-0 items-center gap-2 max-sm:hidden">
         <Button
           variant="ghost"
           icon-left="lucide-chevron-left"
@@ -18,7 +20,10 @@
           :label="__('Not Saved')"
         />
       </div>
-      <div v-if="doc" class="flex items-center gap-4">
+      <div
+        v-if="doc"
+        class="flex items-center gap-4 max-sm:w-full max-sm:justify-between"
+      >
         <div v-if="canEdit" class="flex h-7 items-center gap-2">
           <Switch
             size="sm"
@@ -31,7 +36,7 @@
           <template #prefix><LucideEye class="h-4 w-4" /></template>
         </Button>
         <Button
-          v-if="canEdit"
+          v-if="canEdit && !isPhone"
           variant="solid"
           :label="__('Save')"
           :disabled="!unsaved || hoursErrors.size > 0"
@@ -45,7 +50,7 @@
       <ErrorMessage v-if="loadError" :message="loadError" />
       <LoadingIndicator v-else class="w-4" />
     </div>
-    <div v-else class="bp-tabs flex-1 overflow-y-auto px-6 pb-8">
+    <div v-else class="bp-tabs flex-1 overflow-y-auto px-4 pb-8 sm:px-6">
       <ErrorMessage v-if="error" class="mt-2 mb-2" :message="error" />
       <p v-if="!canEdit" class="mt-2 mb-2 text-p-sm text-ink-gray-5">
         {{ __("Only this page's hosts and Sales Managers can change it.") }}
@@ -60,7 +65,7 @@
             <div v-if="tab.value === 'details'" class="pt-5">
               <!-- Details -->
               <section class="flex flex-col gap-4">
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormControl
                     :model-value="doc.title"
                     type="text"
@@ -93,9 +98,8 @@
                       />
                     </div>
                   </div>
-                  <FormControl
+                  <Select
                     :model-value="String(doc.duration)"
-                    type="select"
                     :disabled="!canEdit"
                     :label="__('Duration')"
                     :options="durationOptions"
@@ -103,26 +107,19 @@
                       (v: string) => set('duration', Number(v))
                     "
                   />
-                  <FormControl
+                  <Select
                     :model-value="doc.location_type"
-                    type="select"
                     :disabled="!canEdit"
                     :label="__('Location')"
                     :options="locationOptions"
                     @update:model-value="(v: string) => set('location_type', v)"
                   />
                   <FormControl
-                    v-if="
-                      ['In person', 'Custom link'].includes(doc.location_type)
-                    "
-                    class="col-span-2"
+                    v-if="doc.location_type === 'In person'"
+                    class="sm:col-span-2"
                     :model-value="doc.location"
                     type="text"
-                    :label="
-                      doc.location_type === 'In person'
-                        ? __('Address')
-                        : __('Link')
-                    "
+                    :label="__('Address')"
                     @update:model-value="(v: string) => set('location', v)"
                   />
                   <FormControl
@@ -136,7 +133,7 @@
                   />
                   <div
                     v-if="doc.location_type === 'Google Meet'"
-                    class="col-span-2 text-p-sm text-ink-gray-5"
+                    class="text-p-sm text-ink-gray-5 sm:col-span-2"
                   >
                     {{
                       __(
@@ -160,29 +157,124 @@
                 <SectionTitle
                   :title="__('Hosts')"
                   :description="
-                    __(
-                      'With more than one host, each booking goes to a free host in turn.',
-                    )
+                    showHostLinks && doc.hosts.length > 1
+                      ? __(
+                          'Each booking goes to a free host in turn, using their own meeting link.',
+                        )
+                      : __(
+                          'With more than one host, each booking goes to a free host in turn.',
+                        )
                   "
                 />
-                <MultiEmailInput
-                  :model-value="hostIds"
-                  :options="hostOptions"
-                  :validate="() => false"
-                  :placeholder="__('Add hosts')"
-                  :empty-text="__('No CRM users found')"
-                  @update:model-value="setHosts"
-                  @update:query="(q: string) => (hostQuery = q)"
-                />
-                <ErrorMessage
-                  v-if="!doc.hosts.length"
-                  class="mt-2"
-                  :message="__('Add at least one host')"
-                />
+                <div
+                  class="rounded-5 border border-outline-gray-2 px-2 text-sm"
+                >
+                  <template v-if="doc.hosts.length">
+                    <div
+                      class="grid items-center p-3 px-4 text-ink-gray-5"
+                      :class="hostGrid"
+                    >
+                      <div>{{ __('Host') }}</div>
+                      <div v-if="showHostLinks">{{ __('Meeting link') }}</div>
+                    </div>
+                    <hr class="border-outline-gray-2" />
+                  </template>
+                  <div v-for="(host, i) in doc.hosts" :key="String(host.user)">
+                    <div
+                      class="grid items-center gap-2 px-4 py-3.5"
+                      :class="hostGrid"
+                    >
+                      <div class="flex min-w-0 items-center gap-2">
+                        <Avatar
+                          size="sm"
+                          :image="getUser(String(host.user)).user_image"
+                          :label="getUser(String(host.user)).full_name"
+                        />
+                        <span class="truncate text-base text-ink-gray-8">
+                          {{ getUser(String(host.user)).full_name }}
+                        </span>
+                      </div>
+                      <input
+                        v-if="showHostLinks"
+                        type="url"
+                        class="-ml-2 h-7 w-full truncate rounded-5 border-0 bg-transparent px-2 text-base text-ink-gray-8 placeholder-ink-gray-4 hover:bg-surface-gray-3 focus:bg-surface-gray-3 focus:ring-0 focus-visible:!ring-0"
+                        :value="host.meeting_link"
+                        :data-host-link="host.user"
+                        :placeholder="__('Add link')"
+                        @input="
+                          (e) =>
+                            setHostLink(
+                              host,
+                              (e.target as HTMLInputElement).value,
+                            )
+                        "
+                      />
+                      <div class="flex justify-end">
+                        <DropdownSheet
+                          align="end"
+                          :title="getUser(String(host.user)).full_name"
+                          :options="[
+                            {
+                              label: __('Remove'),
+                              icon: 'lucide-trash-2',
+                              onClick: () => removeHost(String(host.user)),
+                            },
+                          ]"
+                        >
+                          <Button
+                            icon="lucide-more-horizontal"
+                            variant="ghost"
+                          />
+                        </DropdownSheet>
+                      </div>
+                    </div>
+                    <hr
+                      v-if="i !== doc.hosts.length - 1"
+                      class="border-outline-gray-2"
+                    />
+                  </div>
+                  <div
+                    v-if="!doc.hosts.length"
+                    class="p-4 text-center text-ink-gray-5"
+                  >
+                    {{ __('No hosts yet') }}
+                  </div>
+                </div>
+                <div class="mt-2.5 flex items-center justify-between">
+                  <Combobox
+                    v-if="hostOptions.length"
+                    :model-value="null"
+                    :options="hostOptions"
+                    trigger="button"
+                    @update:model-value="addHost"
+                  >
+                    <template #trigger>
+                      <Button
+                        variant="subtle"
+                        icon-left="lucide-plus"
+                        :label="__('Add Row')"
+                      />
+                    </template>
+                    <template #item-prefix="{ item }">
+                      <Avatar
+                        size="sm"
+                        :image="item.image"
+                        :label="item.label"
+                      />
+                    </template>
+                  </Combobox>
+                  <ErrorMessage
+                    :message="
+                      doc.hosts.length
+                        ? hostErrors[0]
+                        : __('Add at least one host')
+                    "
+                  />
+                </div>
                 <!-- Google Calendar: the CRM has no connect screen yet, so point to the desk -->
                 <div
                   v-if="googleNote"
-                  class="mt-4 flex items-start justify-between gap-4 rounded-6 border border-outline-gray-2 p-3"
+                  class="mt-4 flex items-start justify-between gap-4 rounded-6 border border-outline-gray-2 p-3 max-sm:flex-col"
                 >
                   <div class="flex gap-2.5">
                     <LucideCalendarSync
@@ -225,7 +317,7 @@
                   <div
                     v-for="day in WEEKDAYS"
                     :key="day"
-                    class="group flex items-start gap-4 border-b border-outline-gray-1 py-2.5 last:border-0"
+                    class="group flex flex-col gap-2 border-b border-outline-gray-1 py-2.5 last:border-0 sm:flex-row sm:items-start sm:gap-4"
                   >
                     <div class="flex h-7 w-36 shrink-0 items-center gap-2.5">
                       <Switch
@@ -252,14 +344,14 @@
                     >
                       {{ __('Unavailable') }}
                     </div>
-                    <div v-else class="flex flex-col gap-2">
+                    <div v-else class="flex flex-col gap-2 max-sm:w-full">
                       <template
                         v-for="(row, i) in hoursFor(day)"
                         :key="row.name || row._key"
                       >
                         <div class="flex items-center gap-2">
                           <TimePicker
-                            class="w-28"
+                            class="w-28 max-sm:min-w-0 max-sm:flex-1"
                             :disabled="!canEdit"
                             :interval="15"
                             format="h:mm a"
@@ -270,7 +362,7 @@
                           />
                           <span class="text-ink-gray-4">–</span>
                           <TimePicker
-                            class="w-28"
+                            class="w-28 max-sm:min-w-0 max-sm:flex-1"
                             :disabled="!canEdit"
                             :interval="15"
                             format="h:mm a"
@@ -352,10 +444,9 @@
                     </div>
                   </div>
                 </div>
-                <div class="mt-4 grid grid-cols-2 gap-4">
-                  <FormControl
+                <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Select
                     :model-value="doc.timezone"
-                    type="select"
                     :disabled="!canEdit"
                     :label="__('Timezone')"
                     :options="timezoneOptions"
@@ -366,6 +457,7 @@
                       {{ __('Holidays') }}
                     </div>
                     <Link
+                      :sheet-title="__('Holidays')"
                       doctype="CRM Holiday List"
                       :disabled="!canEdit"
                       :model-value="doc.holiday_list"
@@ -381,7 +473,7 @@
               <!-- Limits -->
               <section class="mt-8">
                 <SectionTitle :title="__('Limits')" />
-                <div class="grid grid-cols-2 gap-4">
+                <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <FormControl
                     :model-value="doc.min_notice"
                     type="number"
@@ -409,16 +501,13 @@
                       (v: string) => set('buffer', Number(v))
                     "
                   />
-                  <FormControl
-                    :model-value="String(doc.slot_interval || 0)"
-                    type="select"
+                  <Select
+                    :model-value="intervalValue"
                     :disabled="!canEdit"
                     :label="__('Offer a time every')"
                     :description="startTimesHint"
                     :options="intervalOptions"
-                    @update:model-value="
-                      (v: string) => set('slot_interval', Number(v))
-                    "
+                    @update:model-value="setSlotStep"
                   />
                 </div>
               </section>
@@ -575,6 +664,7 @@
           />
           <FormBuilderPanel
             v-if="doc.web_form && canEdit"
+            :key="formKey"
             ref="formBuilder"
             :name="doc.web_form"
             embedded
@@ -608,11 +698,12 @@
                 "
               />
             </div>
-            <div v-if="doc.create_lead" class="w-1/2">
+            <div v-if="doc.create_lead" class="w-full sm:w-1/2">
               <div class="mb-1.5 text-sm text-ink-gray-5">
                 {{ __('Source') }}
               </div>
               <Link
+                :sheet-title="__('Source')"
                 doctype="CRM Lead Source"
                 :model-value="doc.lead_source"
                 :placeholder="__('None')"
@@ -644,17 +735,12 @@
                 (v: string) => set('confirmation_message', v)
               "
             />
-            <FormControl
+            <Select
               :model-value="doc.guest_reminder || 'No reminder'"
-              type="select"
               :disabled="!canEdit"
               :label="__('Remind guest')"
               :options="reminderOptions"
-              :description="
-                __(
-                  'An email before the meeting, with links to reschedule or cancel.',
-                )
-              "
+              :description="reminderHint"
               @update:model-value="(v: string) => set('guest_reminder', v)"
             />
           </div>
@@ -666,13 +752,22 @@
 
 <script setup lang="ts">
 import Link from '@/components/Controls/Link.vue'
+import Select from '@/components/Controls/Select.vue'
+import DropdownSheet from '@/components/DropdownSheet.vue'
+import {
+  useSettingsSaveBar,
+  useSettingsSubpage,
+} from '@/components/Settings/settingsPhone'
+import { isPhone } from '@/composables/phone'
 import { usersStore } from '@/stores/users'
 import { copyToClipboard } from '@/utils'
 import { createDialog } from '@/utils/dialogs'
 import {
+  Avatar,
   Badge,
   Button,
   Checkbox,
+  Combobox,
   ErrorMessage,
   FormControl,
   LoadingIndicator,
@@ -684,11 +779,11 @@ import {
   call,
   toast,
 } from 'frappe-ui'
-import { MultiEmailInput } from 'frappe-ui/experimental'
 import {
   computed,
   defineComponent,
   h,
+  nextTick,
   onBeforeUnmount,
   onMounted,
   ref,
@@ -710,6 +805,7 @@ import {
   endTimeOptions as endTimes,
   googleConnectHref,
   hhmm,
+  hostLinkErrors,
   hoursErrors as rowErrors,
   hoursFor as dayHours,
   invalidEmbeddingDomains,
@@ -743,6 +839,7 @@ interface BookingPageDoc {
   max_days_ahead: number
   buffer: number
   slot_interval: number
+  slot_includes_buffer: 0 | 1
   create_lead: 0 | 1
   lead_source?: string
   confirmation_message?: string
@@ -793,37 +890,72 @@ const { getUser, users, isManager } = usersStore()
 
 const doc = ref<BookingPageDoc | null>(null)
 
-const hostQuery = ref('')
-const hostIds = computed(() =>
-  (doc.value?.hosts || []).map((h) => String(h.user)),
-)
-// selected hosts stay in the options so their chips keep a name and avatar while filtering
+// CRM users who aren't hosts yet
 const hostOptions = computed(() => {
-  const q = hostQuery.value.trim().toLowerCase()
+  const hosts = new Set((doc.value?.hosts || []).map((h) => String(h.user)))
   return (users.data?.crmUsers || [])
-    .filter((u) => u.name !== 'Administrator')
-    .filter(
-      (u) =>
-        hostIds.value.includes(u.name) ||
-        u.name.toLowerCase().includes(q) ||
-        u.full_name?.toLowerCase().includes(q),
-    )
+    .filter((u) => u.name !== 'Administrator' && !hosts.has(u.name))
     .map((u) => ({
       label: u.full_name || u.name,
       value: u.name,
-      avatar: u.user_image,
+      description: u.name,
+      image: u.user_image,
     }))
 })
 
-function setHosts(ids: string[]) {
+const hostName = (host: Row) =>
+  getUser(String(host.user)).full_name || String(host.user)
+
+// a shared custom link would put meetings at the same time in one room, so each host row has one
+const showHostLinks = computed(() => doc.value?.location_type === 'Custom link')
+// empty links are flagged once Save is clicked, not while hosts are being added
+const triedSave = ref(false)
+// pages saved before host links existed only need them once hosts or location change
+const savedHostLinks = ref('')
+const hostLinksKey = () =>
+  JSON.stringify([
+    doc.value?.location_type,
+    doc.value?.location || '',
+    (doc.value?.hosts || []).map((h) => [h.user, h.meeting_link || '']),
+  ])
+const hostLinkProblems = (missing: boolean) =>
+  showHostLinks.value && doc.value && hostLinksKey() !== savedHostLinks.value
+    ? hostLinkErrors(doc.value.hosts, hostName, { missing })
+    : []
+const hostErrors = computed(() => hostLinkProblems(triedSave.value))
+const hostGrid = computed(() =>
+  showHostLinks.value ? 'grid-cols-[2fr_3fr_22px]' : 'grid-cols-[1fr_22px]',
+)
+
+function addHost(user: string | number | null) {
+  if (!doc.value || !canEdit.value || !user) return
+  doc.value.hosts.push({ user: String(user) })
+  dirty.value = true
+  if (showHostLinks.value)
+    nextTick(() =>
+      document
+        .querySelector<HTMLInputElement>(
+          `[data-host-link="${CSS.escape(String(user))}"]`,
+        )
+        ?.focus(),
+    )
+}
+
+function removeHost(user: string) {
   if (!doc.value || !canEdit.value) return
-  const existing = doc.value.hosts
-  doc.value.hosts = ids.map(
-    (id) => existing.find((h) => h.user === id) || { user: id },
-  )
+  doc.value.hosts = doc.value.hosts.filter((h) => h.user !== user)
   dirty.value = true
 }
 
+function setHostLink(host: Row, link: string) {
+  if (!canEdit.value) return
+  host.meeting_link = link
+  dirty.value = true
+}
+
+const reminderHint = __(
+  'An email before the meeting, with links to reschedule or cancel.',
+)
 const reminderOptions = [
   { label: __('No reminder'), value: 'No reminder' },
   { label: __('1 hour before'), value: '1 hour before' },
@@ -863,8 +995,9 @@ const othersUnconnected = computed(() =>
         .map((u) => getUser(u)?.full_name || u)
     : [],
 )
+// only Meet links need each host's Google Calendar
 const googleNote = computed(() => {
-  if (!google.value) return ''
+  if (!google.value || doc.value?.location_type !== 'Google Meet') return ''
   if (!google.value.configured) {
     return google.value.can_set_up
       ? __(
@@ -917,20 +1050,44 @@ const durationOptions = [15, 20, 30, 45, 60, 90, 120].map((m) => ({
   label: __('{0} minutes', [m]),
   value: String(m),
 }))
-// 0 steps by the meeting's own length, so that length isn't listed twice
+// 0 steps by the meeting's length and 'buffer' by meeting + buffer, so neither is listed twice
 const intervalOptions = computed(() => {
   const duration = doc.value?.duration || 30
+  const buffer = doc.value?.buffer || 0
   return [
     { label: __('{0} minutes (meeting length)', [duration]), value: '0' },
+    ...(buffer > 0
+      ? [
+          {
+            label: __('{0} minutes (meeting + buffer)', [duration + buffer]),
+            value: 'buffer',
+          },
+        ]
+      : []),
     ...[15, 30, 60]
       .filter((m) => m !== duration)
       .map((m) => ({ label: __('{0} minutes', [m]), value: String(m) })),
   ]
 })
+const intervalValue = computed(() => {
+  if (
+    !doc.value?.slot_interval &&
+    doc.value?.slot_includes_buffer &&
+    doc.value?.buffer
+  )
+    return 'buffer'
+  return String(doc.value?.slot_interval || 0)
+})
+function setSlotStep(value: string) {
+  set('slot_includes_buffer', value === 'buffer' ? 1 : 0)
+  set('slot_interval', value === 'buffer' ? 0 : Number(value))
+}
 // Spells out the setting with sample times, e.g. "9:00, 9:30, 10:00"
 const startTimesHint = computed(() => {
   const duration = doc.value?.duration || 30
-  const step = doc.value?.slot_interval || duration
+  const step =
+    doc.value?.slot_interval ||
+    duration + (doc.value?.slot_includes_buffer ? doc.value?.buffer || 0 : 0)
   const times = [0, 1, 2].map((i) => {
     const m = 9 * 60 + i * step
     return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
@@ -975,6 +1132,8 @@ async function load() {
   }
   savedRoute.value = doc.value?.route || ''
   savedHosts.value = (doc.value?.hosts || []).map((h) => String(h.user))
+  savedHostLinks.value = hostLinksKey()
+  triedSave.value = false
   dirty.value = false
 }
 
@@ -1034,7 +1193,7 @@ function toggleDay(day: string, on: boolean) {
 
 // row actions show on hover, or on keyboard focus
 const hoverAction =
-  'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100'
+  'opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100 max-sm:opacity-100'
 
 // the new range starts an hour after the day's last one ends
 function addHours(day: string) {
@@ -1077,6 +1236,8 @@ function copyTimes(day: string) {
 // Form
 
 const formBuilder = ref<InstanceType<typeof FormBuilderPanel> | null>(null)
+// a fresh panel reloads the saved form, which is how the phone's Discard resets it
+const formKey = ref(0)
 const recordLabel = computed(() =>
   doc.value?.document_type === 'CRM Deal' ? __('deal') : __('lead'),
 )
@@ -1088,6 +1249,12 @@ const unsaved = computed(() => dirty.value || Boolean(formBuilder.value?.dirty))
 async function save() {
   if (!doc.value) return
   error.value = ''
+  if (hostLinkProblems(true).length) {
+    // the message sits under the hosts table, so bring it into view
+    triedSave.value = true
+    activeTab.value = 'details'
+    return
+  }
   saving.value = true
   try {
     // the form toasts its own errors
@@ -1102,9 +1269,20 @@ async function save() {
         order(a.workday) - order(b.workday) ||
         hhmm(a.start_time).localeCompare(hhmm(b.start_time)),
     )
+    // the server keeps each row's idx, so renumber or the saved order stays the old one
+    doc.value.availability.forEach((row, i) => (row.idx = i + 1))
+    // once every host has a link, drop a shared link (never an address) so no host gets another's room
+    if (
+      doc.value.location_type === 'Custom link' &&
+      /^https?:\/\//i.test(String(doc.value.location || '').trim()) &&
+      doc.value.hosts.every((h) => String(h.meeting_link || '').trim())
+    )
+      doc.value.location = ''
     doc.value = await call('frappe.client.save', { doc: doc.value })
     savedRoute.value = doc.value?.route || ''
     savedHosts.value = (doc.value?.hosts || []).map((h) => String(h.user))
+    savedHostLinks.value = hostLinksKey()
+    triedSave.value = false
     dirty.value = false
     toast.success(__('Booking page saved'))
   } catch (e) {
@@ -1131,6 +1309,25 @@ const iframeSnippet = computed(() =>
     ? embedSnippet(publicUrl.value, savedRoute.value, doc.value.title)
     : '',
 )
+
+useSettingsSubpage({
+  title: () => doc.value?.title || __('Booking Pages'),
+  back: goBack,
+})
+
+useSettingsSaveBar({
+  isDirty: () => canEdit.value && unsaved.value,
+  saving: () => saving.value,
+  save: () =>
+    hoursErrors.value.size
+      ? toast.error(__('Fix the hours marked in red first'))
+      : save(),
+  discard: () => {
+    error.value = ''
+    formKey.value++
+    load()
+  },
+})
 
 function openPage() {
   if (savedRoute.value) window.open(pageUrl(savedRoute.value), '_blank')
@@ -1174,5 +1371,16 @@ function goBack() {
   padding-left: 0;
   padding-right: 0;
   background-color: var(--surface-elevation-2);
+}
+
+@media (max-width: 639.98px) {
+  .bp-tabs :deep([role='tablist']) {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .bp-tabs :deep([role='tab']) {
+    flex-shrink: 0;
+  }
 }
 </style>

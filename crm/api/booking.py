@@ -33,6 +33,8 @@ from frappe.utils import (
 	validate_email_address,
 )
 
+from crm.api.generic_pages import get_url_to_page
+
 
 class SlotUnavailableError(frappe.ValidationError):
 	"""The visitor's time went to someone else; the page sends them back to pick again."""
@@ -56,7 +58,7 @@ HOST_LOCK_SECONDS = 30
 
 
 # Public page: free slots of a live page, rate limited
-@frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"])  # nosemgrep: guest-whitelisted-method
 @rate_limit(limit=300, seconds=60 * 60)
 def get_slots(route: str, start: str, end: str, token: str | None = None) -> list[str]:
 	"""Open slot start times between `start` and `end`, as UTC ISO strings.
@@ -94,7 +96,7 @@ def book(
 	start_utc = parse_utc(start)
 	end_utc = start_utc + timedelta(minutes=page.duration)
 	hosts = page_hosts(page)
-	lock_hosts([*hosts, email])
+	lock_hosts([*hosts, email, *link_locks(host_links(page, hosts).values())])
 	check_booking_limits(page, email)
 	free_hosts = available_slots(page, start_utc, end_utc, hosts).get(start_utc)
 	if not free_hosts:
@@ -126,6 +128,8 @@ def make_booking(page, host, start_utc, guest, reference, answers=None, timezone
 			"reference_doctype": reference[0],
 			"reference_docname": reference[1],
 			"token": secrets.token_urlsafe(24),
+			# fixed now, so later changes to the page never move a booked meeting to another room
+			"meeting_link": custom_link(page, host) if page.location_type == "Custom link" else "",
 		}
 	).insert(ignore_permissions=True)
 
@@ -137,7 +141,7 @@ def make_booking(page, host, start_utc, guest, reference, answers=None, timezone
 
 
 # Guest's own booking, found only by its secret token
-@frappe.whitelist(allow_guest=True)  # nosemgrep: guest-whitelisted-method
+@frappe.whitelist(allow_guest=True, methods=["GET"], rate_limit=None)  # nosemgrep: guest-whitelisted-method
 def get_booking(token: str) -> dict:
 	booking = get_booking_by_token(token, confirmed_only=False)
 	page = frappe.get_doc("CRM Booking Page", booking.booking_page)
@@ -177,7 +181,7 @@ def reschedule_booking(token: str, start: str) -> dict:
 
 	start_utc = parse_utc(start)
 	end_utc = start_utc + timedelta(minutes=page.duration)
-	lock_hosts([booking.host])
+	lock_hosts([booking.host, *link_locks([booking.meeting_link])])
 	if not available_slots(page, start_utc, end_utc, [booking.host], booking).get(start_utc):
 		frappe.throw(_("That time was just taken. Please pick another one."), exc=SlotUnavailableError)
 
@@ -286,11 +290,10 @@ def public_page(page) -> dict:
 		"timezone": page_timezone(page),
 		"max_days_ahead": cint(page.max_days_ahead) or 30,
 		"brand": public_brand(),
+		# names only: the page shows the business's brand, not the hosts' photos
 		"hosts": [
-			{"full_name": u.full_name, "image": public_file_url(u.user_image)}
-			for u in frappe.get_all(
-				"User", filters={"name": ["in", hosts]}, fields=["full_name", "user_image"]
-			)
+			{"full_name": u.full_name}
+			for u in frappe.get_all("User", filters={"name": ["in", hosts]}, fields=["full_name"])
 		],
 		"confirmation_message": page.confirmation_message or "",
 	}
@@ -324,7 +327,7 @@ def public_booking(booking, page, event=None) -> dict:
 		"guest_name": booking.guest_name,
 		"guest_email": booking.guest_email,
 		"host": frappe.db.get_value("User", booking.host, "full_name"),
-		"meeting_link": meeting_link(page, event),
+		"meeting_link": meeting_link(booking, event),
 		"page": {"title": page.title, "route": page.route, "duration": page.duration},
 		"upcoming": to_utc(booking.starts_on) > datetime.now(UTC),
 	}
@@ -394,8 +397,8 @@ def booking_form(page):
 
 def clean_form_values(page, values: dict) -> tuple[dict, dict]:
 	"""The visitor's answers to the page's form, as field values for the lead or deal,
-	and as label → answer (name and contact details left out) for the meeting
-	description and emails.
+	and as label → answer (name and contact details left out) for the booking
+	and its emails.
 
 	Only the form's own fields are taken, and only those the form shows for these
 	answers. Required fields, including "required if" ones, are enforced here with
@@ -437,8 +440,9 @@ def link_values(doctype: str | None) -> set[str]:
 
 
 def lock_hosts(hosts: list[str]):
-	"""Serialise bookings per host so two visitors can't take the same slot, and per
-	guest address so parallel requests can't slip past the booking limits.
+	"""Serialise bookings per host so two visitors can't take the same slot, per
+	guest address so parallel requests can't slip past the booking limits, and per
+	meeting link (see `link_locks`) so two pages can't book one room at once.
 
 	A named lock in Redis, held until the booking commits or rolls back, so the
 	free/busy checks and Google calls inside it don't hold database row locks.
@@ -462,7 +466,7 @@ def lock_hosts(hosts: list[str]):
 		# waited. Committing starts a fresh one without locking rows of tabEvent.
 		# Tests keep one transaction to roll back, so they skip it.
 		if not frappe.flags.in_test:
-			frappe.db.commit()
+			frappe.db.commit()  # nosemgrep
 		frappe.db.after_commit.add(lambda: release_locks(locks))
 		frappe.db.after_rollback.add(lambda: release_locks(locks))
 
@@ -558,28 +562,81 @@ def available_slots(page, start_utc, end_utc, hosts, booking=None) -> dict[datet
 	end_utc = min(end_utc, now + timedelta(days=cint(page.max_days_ahead) or 30))
 	if start_utc >= end_utc or not hosts:
 		return {}
-	slots = list(candidate_slots(page, start_utc, end_utc))
+	# hours rows can be in any order or overlap, but slots and the busy range need them sorted
+	slots = sorted(set(candidate_slots(page, start_utc, end_utc)))
 	if not slots:
 		return {}
 
 	duration = timedelta(minutes=page.duration)
 	buffer = timedelta(minutes=cint(page.buffer))
 	busy = {h: busy_times(h, slots[0] - buffer, slots[-1] + duration + buffer, booking) for h in hosts}
+	links = host_links(page, hosts)
+	# a booking being moved keeps the link it was booked with, whatever the page says now
+	if booking and booking.host in links:
+		links[booking.host] = link_key(booking.meeting_link)
+	booked = booked_links(set(links.values()), slots[0], slots[-1] + duration, booking)
 
 	out = {}
 	for slot in slots:
 		before, after = slot - buffer, slot + duration + buffer
 		free = [h for h in hosts if not any(b_start < after and b_end > before for b_start, b_end in busy[h])]
+		if booked:
+			# a link already in use at this time would put two meetings in one room
+			taken = {link for b_start, b_end, link in booked if b_start < slot + duration and b_end > slot}
+			free = [h for h in free if links[h] not in taken]
 		if free:
 			out[slot] = free
 	return out
+
+
+def host_links(page, hosts) -> dict[str, str]:
+	"""Host → the link a meeting booked with them now would get, or "" when it gets none."""
+	if page.location_type != "Custom link":
+		return {h: "" for h in hosts}
+	return {h: link_key(custom_link(page, h)) for h in hosts}
+
+
+def booked_links(links, start_utc, end_utc, booking=None) -> list[tuple[datetime, datetime, str]]:
+	"""Meetings booked in [start_utc, end_utc) on any page with one of `links`, as
+	(start, end, link). Only links fixed at booking count: an in-person address isn't one."""
+	links = set(links) - {""}
+	if not links:
+		return []
+	rows = frappe.get_all(
+		"CRM Booking",
+		filters={
+			"status": "Confirmed",
+			"starts_on": ["<", to_system(end_utc)],
+			"ends_on": [">", to_system(start_utc)],
+			"name": ["!=", booking.name if booking else ""],
+			"meeting_link": ["is", "set"],
+		},
+		fields=["starts_on", "ends_on", "meeting_link"],
+	)
+	out = []
+	for row in rows:
+		link = link_key(row.meeting_link)
+		if link in links:
+			out.append((to_utc(row.starts_on), to_utc(row.ends_on), link))
+	return out
+
+
+def link_key(link: str | None) -> str:
+	"""Links that open the same room, such as with and without a trailing slash, match."""
+	return (link or "").strip().rstrip("/")
+
+
+def link_locks(links) -> list[str]:
+	"""Names for `lock_hosts` that serialise bookings sharing a meeting link, across
+	hosts and pages, so two guests can't both find the same room free."""
+	return [f"link:{key}" for key in sorted({link_key(link) for link in links} - {""})]
 
 
 def candidate_slots(page, start_utc, end_utc):
 	"""Slot starts from the page's weekly hours, minus holidays, in [start_utc, end_utc)."""
 	tz = ZoneInfo(page_timezone(page))
 	duration = timedelta(minutes=page.duration)
-	step = timedelta(minutes=cint(page.slot_interval) or page.duration)
+	step = timedelta(minutes=slot_step(page))
 	holidays = holiday_dates(page)
 	hours = {}
 	for row in page.availability:
@@ -598,6 +655,13 @@ def candidate_slots(page, start_utc, end_utc):
 						yield slot_utc
 					slot += step
 		day += timedelta(days=1)
+
+
+def slot_step(page) -> int:
+	"""Minutes between slot starts; meeting + buffer keeps one booking from blocking the next."""
+	if cint(page.slot_interval):
+		return cint(page.slot_interval)
+	return page.duration + (cint(page.buffer) if page.slot_includes_buffer else 0)
 
 
 def holiday_dates(page) -> set:
@@ -805,21 +869,22 @@ def create_event(page, booking, values: dict | None = None):
 				"event_type": "Private",
 				"starts_on": booking.starts_on,
 				"ends_on": booking.ends_on,
-				"description": event_description(booking),
-				"location": page.location if page.location_type in ("In person", "Custom link") else "",
+				# answers stay on the booking, since Google mails the description to every attendee
+				"description": page.description or "",
+				"location": {"In person": page.location, "Custom link": booking.meeting_link}.get(
+					page.location_type, ""
+				),
 			}
 		)
 		if booking.reference_doctype:
 			event.reference_doctype = booking.reference_doctype
 			event.reference_docname = booking.reference_docname
+		event.set("event_participants", guest_attendee(booking))
 		return event
 
 	calendar = frappe.db.get_value(
 		"Google Calendar", {"user": booking.host, "enable": 1, "push_to_google_calendar": 1}, "name"
 	)
-	# The guest is never a participant: Google and the CRM's reminders would mail them the
-	# description, which holds their own answers, and a typed CRM user's address would put
-	# the meeting on that user's calendar. The guest gets the CRM's .ics instead.
 	event = build()
 	if calendar:
 		event.sync_with_google_calendar = 1
@@ -844,15 +909,26 @@ def create_event(page, booking, values: dict | None = None):
 	return event
 
 
-def event_description(booking) -> str:
-	"""Who booked, then their answers, one per line."""
-	esc = frappe.utils.escape_html
-	contact = " · ".join(esc(v) for v in (booking.guest_name, booking.guest_email, booking.guest_phone) if v)
-	lines = [f"<p>{contact}</p>"]
-	answers = frappe.parse_json(booking.answers) or {}
-	if answers:
-		lines.append("<p>" + "<br>".join(f"{esc(q)}: {esc(a)}" for q, a in answers.items()) + "</p>")
-	return "".join(lines)
+def guest_attendee(booking) -> list[dict]:
+	"""The guest as an attendee, unless the email is a user's (it would land on their calendar)."""
+	email = (booking.guest_email or "").strip()
+	if not email or frappe.db.exists("User", {"email": email}):
+		return []
+	# a participant must point at a document: the lead or deal the booking made or found
+	reference = (booking.reference_doctype, booking.reference_docname)
+	if not all(reference):
+		reference = ("CRM Booking", booking.name)
+	return [{"email": email, "reference_doctype": reference[0], "reference_docname": reference[1]}]
+
+
+def google_invites_guest(event, booking) -> bool:
+	"""Google already mails a synced meeting's attendees, so the CRM's .ics would double it."""
+	if not (event and event.get("sync_with_google_calendar") and event.get("google_calendar_event_id")):
+		return False
+	# Google never heard of this change, so the guest needs the CRM's .ics to see it
+	if event.flags.google_sync_failed:
+		return False
+	return any(p.email == booking.guest_email for p in event.get("event_participants") or [])
 
 
 @contextmanager
@@ -894,14 +970,21 @@ def save_event(event, values: dict):
 		frappe.db.rollback(save_point="crm_booking_event_save")
 		frappe.log_error(title=f"CRM Booking: Google sync failed for {event.name}")
 		event.db_set(values)
+		event.flags.google_sync_failed = True
 
 
-def meeting_link(page, event) -> str:
-	if page.location_type == "Google Meet":
-		return (event and event.google_meet_link) or ""
-	if page.location_type == "Custom link":
-		return page.location or ""
-	return ""
+def meeting_link(booking, event=None) -> str:
+	"""The link the guest joins: the one fixed at booking, which stays whatever the page
+	changes to later, else the meeting's Google Meet link."""
+	return booking.meeting_link or (event and event.get("google_meet_link")) or ""
+
+
+def custom_link(page, host: str | None) -> str:
+	"""The host's own link, so meetings at the same time don't share a room, else the page's."""
+	from crm.fcrm.doctype.crm_booking_page.crm_booking_page import is_web_link
+
+	own = next((h.meeting_link for h in page.hosts if h.user == host and h.meeting_link), None)
+	return (own or (page.location if is_web_link(page.location) else "") or "").strip()
 
 
 def sync_booking_from_event(event, method=None):
@@ -980,7 +1063,7 @@ def send_booking_emails(page, booking, event, action: str, to_host: bool = True)
 
 	`to_host` is off when the host made the change themselves."""
 	manage_url = get_url(f"/crm-book/{page.route}?booking={booking.token}")
-	link = meeting_link(page, event)
+	link = meeting_link(booking, event)
 	subjects = {
 		"confirmed": _("Confirmed: {0}"),
 		"rescheduled": _("Rescheduled: {0}"),
@@ -993,7 +1076,7 @@ def send_booking_emails(page, booking, event, action: str, to_host: bool = True)
 
 	guest_when = format_when(booking, booking.guest_timezone or page_timezone(page))
 	attachments = []
-	if action != "reminder":
+	if action != "reminder" and not google_invites_guest(event, booking):
 		attachments.append(
 			{"fname": "invite.ics", "fcontent": ics(page, booking, host_name, host_email, link, action)}
 		)
@@ -1026,8 +1109,7 @@ def send_booking_emails(page, booking, event, action: str, to_host: bool = True)
 	host_when = format_when(booking, host_tz or get_system_timezone())
 	record_url = ""
 	if booking.reference_doctype:
-		route = "leads" if booking.reference_doctype == "CRM Lead" else "deals"
-		record_url = get_url(f"/crm/{route}/{booking.reference_docname}")
+		record_url = get_url_to_page(booking.reference_doctype, booking.reference_docname) or ""
 	frappe.sendmail(
 		recipients=[host_email],
 		reply_to=booking.guest_email,
@@ -1196,10 +1278,15 @@ def format_short_when(booking, tz_name) -> str:
 
 
 def location_text(page, link) -> str:
+	# a meeting booked with a link keeps it, even if the page has a different location now
+	if link:
+		return link
 	if page.location_type == "Google Meet":
-		return link or _("Google Meet (link to follow)")
+		return _("Google Meet (link to follow)")
 	if page.location_type == "Phone call":
 		return _("Phone call")
+	if page.location_type == "Custom link":
+		return page.location_type
 	return page.location or page.location_type
 
 
