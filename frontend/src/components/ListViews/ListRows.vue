@@ -20,11 +20,13 @@
         </div>
       </ListGroupHeader>
       <ListGroupRows :group="group">
+        <!-- Added BG color to New status rows -->
         <ListRow
           v-for="row in group.rows"
           :key="row.name"
           v-slot="{ idx, column, item }"
           :row="row"
+          :class="rowIsNew(row) && merabtNewLeadColour ? 'bg-green-200' : ''"
         >
           <slot
             v-bind="{ idx, column, item, row, isVisited: isVisited(row._seen) }"
@@ -39,6 +41,7 @@
       :key="row.name"
       v-slot="{ idx, column, item }"
       :row="row"
+      :class="rowIsNew(row) && merabtNewLeadColour ? 'bg-green-200' : ''"
     >
       <slot
         v-bind="{ idx, column, item, row, isVisited: isVisited(row._seen) }"
@@ -49,6 +52,7 @@
 
 <script setup>
 import { useStorage } from '@vueuse/core'
+import { merabtNewLeadColour } from '@/composables/settings'
 import {
   ListRows,
   ListRow,
@@ -84,6 +88,13 @@ const { isVisited } = useVisitedRecords(props.doctype)
 
 const handleScroll = (e) => {
   scrollPosition.value = e.target.scrollTop
+}
+
+// Function to check if a row has 'New' status
+function rowIsNew(row) {
+  const status = row?.status?.label ?? row?.status?.value ?? row?.status
+  if (status == null) return false
+  return String(status).toLowerCase() === 'new'
 }
 
 // Grouping can toggle at runtime (props.rows reshaping) without remounting

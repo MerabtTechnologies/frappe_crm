@@ -120,6 +120,90 @@
               :isSidebarCollapsed="isCollapsed"
               :afterSignup="() => capture('signup_from_demo_site')"
             />
+            <div
+              v-if="!isCollapsed && currentMonth"
+              class="mx-2 my-2 p-3 bg-white rounded-md shadow-sm border border-gray-100"
+            >
+              <div class="flex items-center justify-between">
+                <div class="text-sm text-ink-gray-7 font-medium">
+                  {{ __('Targets') }} — {{ currentMonth.label }}
+                </div>
+                <div class="flex items-center gap-2">
+                  <!-- <div class="text-xs text-ink-gray-5">{{ currentCurrency }}</div> -->
+                  <button
+                    @click="refreshCurrentMonth"
+                    :disabled="currentLoading"
+                    class="p-1 rounded hover:bg-gray-100"
+                    aria-label="Refresh targets"
+                  >
+                    <RefreshIcon
+                      class="h-4 w-4 text-ink-gray-6"
+                      :class="{ 'animate-spin': currentLoading }"
+                    />
+                  </button>
+                </div>
+              </div>
+              <div class="mt-2 text-sm text-ink-gray-8">
+                <div class="flex justify-between">
+                  <span class="text-xs text-ink-gray-5">{{
+                    __('Total Target')
+                  }}</span>
+                  <span class="font-semibold">{{
+                    currentMonthData.calculation_based_on === 'Quantity'
+                      ? formatToTwoDecimals(currentMonth.target_qty)
+                      : formatCurrency(currentMonth.target_amount)
+                  }}</span>
+                </div>
+                <div class="flex justify-between mt-1">
+                  <span class="text-xs text-ink-gray-5">{{
+                    __('Daily Target')
+                  }}</span>
+                  <span class="font-semibold">{{
+                    currentMonthData.calculation_based_on === 'Quantity'
+                      ? formatToTwoDecimals(daily_totals.target_qty)
+                      : formatCurrency(daily_totals.target_amount)
+                  }}</span>
+                </div>
+                <div class="flex justify-between mt-1">
+                  <span class="text-xs text-ink-gray-5">{{
+                    __('Achieved')
+                  }}</span>
+                  <span class="font-semibold">{{
+                    currentMonthData.calculation_based_on === 'Quantity'
+                      ? formatToTwoDecimals(currentMonth.achieved_qty)
+                      : formatCurrency(currentMonth.achieved_amount)
+                  }}</span>
+                </div>
+                <div class="mt-2">
+                  <div
+                    class="w-full bg-surface-gray-2 rounded h-2 overflow-hidden"
+                  >
+                    <div
+                      class="bg-green-500 h-2"
+                      :style="{
+                        width:
+                          currentMonthData.calculation_based_on === 'Quantity'
+                            ? (formatToTwoDecimals(
+                                daily_totals.completion_percentage_qty,
+                              ) || 0) + '%'
+                            : (daily_totals.completion_percentage || 0) + '%',
+                      }"
+                    ></div>
+                  </div>
+                  <div class="text-right text-xs text-ink-gray-5 mt-1">
+                    Daily Achieved:
+                    {{
+                      currentMonthData.calculation_based_on === 'Quantity'
+                        ? formatToTwoDecimals(
+                            daily_totals.completion_percentage_qty,
+                          )
+                        : (daily_totals.completion_percentage || 0).toFixed(2)
+                    }}%
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <TrialBanner
               v-if="isFCSite && !isCloudSettingsAvailable()"
               :isSidebarCollapsed="isCollapsed"
@@ -196,18 +280,24 @@ import EmailIcon from '@/components/Icons/EmailIcon.vue'
 import CollapsibleSection from '@/components/CollapsibleSection.vue'
 import Icon from '@/components/Icon.vue'
 import PinIcon from '@/components/Icons/PinIcon.vue'
+import DateRequestIcon from '@/components/Icons/DateRequestIcon.vue'
+import ProjectAssignIcon from '@/components/Icons/ProjectAssignIcon.vue'
+import TimesheetIcon from '@/components/Icons/TimesheetIcon.vue'
+import ProjectIcon from '@/components/Icons/ProjectIcon.vue'
 import UserDropdown from '@/components/UserDropdown.vue'
 import { getNavigationItems } from '@/utils/navigation'
 import ContactsIcon from '@/components/Icons/ContactsIcon.vue'
 import DealsIcon from '@/components/Icons/DealsIcon.vue'
 import LeadsIcon from '@/components/Icons/LeadsIcon.vue'
 import NoteIcon from '@/components/Icons/NoteIcon.vue'
+import ProjectTaskIcon from '@/components/Icons/ProjectTaskIcon.vue'
 import OrganizationsIcon from '@/components/Icons/OrganizationsIcon.vue'
 import PhoneIcon from '@/components/Icons/PhoneIcon.vue'
 import TaskIcon from '@/components/Icons/TaskIcon.vue'
 import CollapseSidebar from '@/components/Icons/CollapseSidebar.vue'
 import NotificationsIcon from '@/components/Icons/NotificationsIcon.vue'
 import HelpIcon from '@/components/Icons/HelpIcon.vue'
+import RefreshIcon from '@/components/Icons/RefreshIcon.vue'
 import Notifications from '@/components/Notifications.vue'
 import KeyboardShortcut from '@/components/KeyboardShortcut.vue'
 import LucideSearch from '~icons/lucide/search'
@@ -227,7 +317,14 @@ import {
   closeMobileSidebar,
 } from '@/composables/settings'
 import { useBroadcast } from '@/composables/useBroadcast.js'
-import { call, Sidebar, SidebarItem, SidebarLabel, Tooltip } from 'frappe-ui'
+import {
+  call,
+  createResource,
+  Sidebar,
+  SidebarItem,
+  SidebarLabel,
+  Tooltip,
+} from 'frappe-ui'
 import { SignupBanner } from '@framework/ui/components/SignupBanner'
 import { TrialBanner } from '@framework/ui/components/TrialBanner'
 import TrialCard from '@/components/Layouts/TrialCard.vue'
@@ -262,6 +359,47 @@ const { send } = useBroadcast()
 
 const isSidebarCollapsed = useStorage('isSidebarCollapsed', false)
 
+const currentMonthResource = createResource({
+  url: 'merabt_crm.portal_api.sales_target.get_current_month_info',
+  auto: true,
+  onError(error) {
+    console.error('Error fetching current month info:', error)
+  },
+})
+
+const currentMonthData = computed(() =>
+  currentMonthResource.data ? currentMonthResource.data : {},
+)
+const currentMonth = computed(() =>
+  currentMonthResource.data ? currentMonthResource.data.month : null,
+)
+const currentCurrency = computed(() =>
+  currentMonthResource.data ? currentMonthResource.data.currency : 'INR',
+)
+const currentTotals = computed(() =>
+  currentMonthResource.data ? currentMonthResource.data.totals : {},
+)
+const currentLoading = computed(() => !!currentMonthResource.loading)
+const daily_totals = computed(() =>
+  currentMonthResource.data?.daily_totals
+    ? currentMonthResource.data.daily_totals
+    : {},
+)
+
+function refreshCurrentMonth() {
+  try {
+    if (currentMonthResource.reload) {
+      currentMonthResource.reload()
+    } else if (currentMonthResource.submit) {
+      currentMonthResource.submit()
+    } else if (currentMonthResource.fetch) {
+      currentMonthResource.fetch()
+    }
+  } catch (e) {
+    console.error('Error refreshing current month resource', e)
+  }
+}
+
 // The mobile drawer pins the sidebar open, so it is never visually collapsed
 // even when the stored rail state says otherwise.
 const isCollapsed = computed(() => isSidebarCollapsed.value && !props.mobile)
@@ -269,7 +407,12 @@ const isCollapsed = computed(() => isSidebarCollapsed.value && !props.mobile)
 const isFCSite = ref(window.is_fc_site)
 const isDemoSite = ref(window.is_demo_site)
 
-const links = getNavigationItems({ mobile: props.mobile })
+const links = computed(() =>
+  getNavigationItems({
+    mobile: props.mobile,
+    projectManager: isProjectManager(),
+  }),
+)
 
 const allViews = computed(() => {
   let _views = [
@@ -277,7 +420,7 @@ const allViews = computed(() => {
       name: 'All Views',
       hideLabel: true,
       opened: true,
-      views: links.map((link) => ({
+      views: links.value.map((link) => ({
         label: link.label,
         icon: link.icon,
         key: link.route,
@@ -324,7 +467,7 @@ function getIcon(routeName, icon) {
   switch (routeName) {
     case 'Leads':
       return LeadsIcon
-    case 'Deals':
+    case 'Quotation':
       return DealsIcon
     case 'Contacts':
       return ContactsIcon
@@ -334,11 +477,37 @@ function getIcon(routeName, icon) {
       return NoteIcon
     case 'Call Logs':
       return PhoneIcon
+    case 'Projects':
+      return ProjectIcon
+    case 'Project Tasks':
+      return ProjectTaskIcon
+    case 'Employee Date Requests':
+      return DateRequestIcon
+    case 'Employee Project Assignments':
+      return ProjectAssignIcon
+    case 'Smart Timesheets':
+      return TimesheetIcon
     default:
       return PinIcon
   }
 }
 
+function formatCurrency(amount, currency) {
+  if (amount === undefined || amount === null) return '-'
+  try {
+    const curr = currency || currentCurrency.value || 'INR'
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency: curr,
+    }).format(amount)
+  } catch (e) {
+    return amount
+  }
+}
+
+function formatToTwoDecimals(value) {
+  return Number(value || 0).toFixed(2)
+}
 // A saved view's key is its name; a plain nav item's key is its route name.
 function currentRouteKey() {
   return route.query.view || route.name
@@ -393,7 +562,7 @@ function toggleHelpModal() {
 
 // onboarding
 const { user } = sessionStore()
-const { users, isManager } = usersStore()
+const { users, isManager, isProjectManager } = usersStore()
 const { isOnboardingStepsCompleted, setUp } = useOnboarding('frappecrm')
 const { flushPendingSteps } = useCrmOnboarding()
 

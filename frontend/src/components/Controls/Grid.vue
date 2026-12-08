@@ -18,7 +18,9 @@
           <Checkbox
             class="cursor-pointer duration-300"
             :modelValue="allRowsSelected"
-            @click.stop="toggleSelectAllRows($event.target.checked)"
+            :disabled="!isEditable"
+            @click.stop
+            @update:modelValue="toggleSelectAllRows"
           />
         </div>
         <div
@@ -54,6 +56,7 @@
         </div>
         <div class="flex items-center justify-center w-12 shrink-0">
           <Button
+            v-if="isEditable"
             :tooltip="__('Edit Grid Fields')"
             class="rounded-4 !bg-surface-gray-2 border-0 !text-ink-gray-5"
             variant="outline"
@@ -70,18 +73,16 @@
           :delay="isTouchScreenDevice() ? 200 : 0"
           group="rows"
           item-key="name"
+          :disabled="!isEditable"
           @end="reorder"
         >
           <template #item="{ element: row, index }">
             <div
-              class="grid-row flex cursor-pointer items-center border-b border-outline-elevation-2 bg-surface-elevation-2 last:rounded-b-4 last:border-b-0"
-              @click.stop="
-                () => {
-                  if (!gridSettings.editable_grid) {
-                    showRowList[index] = true
-                  }
-                }
-              "
+              class="grid-row flex items-center border-b border-outline-elevation-2 bg-surface-elevation-2 last:rounded-b-4 last:border-b-0"
+              :class="{
+                'cursor-pointer': readOnly || !gridSettings.editable_grid,
+              }"
+              @click.stop="onRowClick(index)"
             >
               <div
                 class="grid-row-checkbox inline-flex h-9.5 items-center bg-surface-base justify-center border-r border-outline-elevation-2 p-2 w-12 shrink-0"
@@ -89,7 +90,9 @@
                 <Checkbox
                   class="cursor-pointer duration-300"
                   :modelValue="selectedRows.has(row.name)"
-                  @click.stop="toggleSelectRow(row)"
+                  :disabled="!isEditable"
+                  @click.stop
+                  @update:modelValue="toggleSelectRow(row)"
                 />
               </div>
               <div
@@ -152,7 +155,8 @@
                         :filters="field.filters"
                         :disabled="Boolean(field.disabled)"
                         :onCreate="
-                          (value, close) => field.create(v, field, row, close)
+                          (value, close) =>
+                            field.create?.(value, field, row, close)
                         "
                         @change="(v) => fieldChange(v, field, row)"
                       />
@@ -194,14 +198,14 @@
                         class="flex h-full bg-surface-base justify-center items-center"
                       >
                         <Checkbox
-                          v-model="row[field.fieldname]"
+                          :modelValue="Boolean(row[field.fieldname])"
                           class="cursor-pointer duration-300"
                           :disabled="
                             !gridSettings.editable_grid ||
                             Boolean(field.disabled)
                           "
-                          @change="
-                            (e) => fieldChange(e.target.checked, field, row)
+                          @update:modelValue="
+                            (value) => fieldChange(value, field, row)
                           "
                         />
                       </div>
@@ -209,6 +213,7 @@
                         v-else-if="field.fieldtype === 'Time'"
                         :model-value="row[field.fieldname]"
                         variant="outline"
+                        :disabled="Boolean(field.disabled)"
                         :format="getFormat('', '', false, true, false)"
                         class="border-none text-sm text-ink-gray-8"
                         @change="(v) => fieldChange(v, field, row)"
@@ -217,6 +222,7 @@
                         v-else-if="field.fieldtype === 'Date'"
                         :model-value="row[field.fieldname]"
                         variant="outline"
+                        :disabled="Boolean(field.disabled)"
                         :format="getFormat('', '', true, false, false)"
                         class="border-none text-sm text-ink-gray-8"
                         @change="(v) => fieldChange(v, field, row)"
@@ -225,6 +231,7 @@
                         v-else-if="field.fieldtype === 'Datetime'"
                         :model-value="row[field.fieldname]"
                         variant="outline"
+                        :disabled="Boolean(field.disabled)"
                         :format="getFormat('', '', true, true, false)"
                         class="border-none text-sm text-ink-gray-8"
                         @change="(v) => fieldChange(v, field, row)"
@@ -236,6 +243,7 @@
                           )
                         "
                         rows="1"
+                        :disabled="Boolean(field.disabled)"
                         type="textarea"
                         variant="outline"
                         :value="row[field.fieldname]"
@@ -409,6 +417,7 @@
                         type="text"
                         variant="outline"
                         :options="field.options"
+                        :disabled="Boolean(field.disabled)"
                         @change="fieldChange($event.target.value, field, row)"
                       />
                     </template>
@@ -419,6 +428,7 @@
                 class="edit-row flex items-center justify-center w-12 shrink-0"
               >
                 <Button
+                  v-if="isEditable"
                   :tooltip="__('Edit Row')"
                   class="rounded-4 border-0 !text-ink-gray-7"
                   variant="outline"
@@ -434,6 +444,7 @@
                 :data="row"
                 :doctype="doctype"
                 :parentDoctype="parentDoctype"
+                :rowReadOnly="!isEditable"
                 :parentFieldname="parentFieldname"
               />
             </div>
@@ -451,13 +462,13 @@
 
     <div v-if="fields?.length" class="mt-2 flex flex-row gap-2">
       <Button
-        v-if="showDeleteBtn"
+        v-if="showDeleteBtn && isEditable"
         :label="__('Delete')"
         variant="solid"
         theme="red"
         @click="deleteRows"
       />
-      <Button :label="__('Add Row')" @click="addRow" />
+      <Button v-if="isEditable" :label="__('Add Row')" @click="addRow" />
     </div>
     <GridRowFieldsModal
       v-if="showGridRowFieldsModal"
@@ -524,6 +535,7 @@ const props = defineProps({
   parentDoctype: { type: String, required: true },
   parentFieldname: { type: String, required: true },
   overrides: { type: Object, default: () => ({}) },
+  readOnly: { type: Boolean, default: false },
 })
 
 const restrictedFieldTypes = [
@@ -577,7 +589,12 @@ function getRowFieldObj(field, row) {
   if (colOverrides) Object.assign(merged, colOverrides)
   if (rowOverrides) Object.assign(merged, rowOverrides)
 
-  merged.disabled = Boolean(merged.read_only || isFetchedFromLink(merged, row))
+  merged.disabled = Boolean(
+    props.readOnly ||
+      !gridSettings.value.editable_grid ||
+      merged.read_only ||
+      isFetchedFromLink(merged, row),
+  )
   return merged
 }
 
@@ -588,6 +605,7 @@ const showGridFieldsEditorModal = ref(false)
 const showGridRowFieldsModal = ref(false)
 
 const gridSettings = computed(() => getGridSettings())
+const isEditable = computed(() => !props.readOnly)
 
 const fields = computed(() => {
   let gridViewSettings = getGridViewSettings(props.parentDoctype)
@@ -733,6 +751,12 @@ const reorder = () => {
   })
 }
 
+const onRowClick = (index) => {
+  if (props.readOnly || !gridSettings.value.editable_grid) {
+    showRowList.value[index] = true
+  }
+}
+
 async function handleButtonClick(field, row) {
   if (typeof field.click === 'function') {
     await field.click(row)
@@ -742,6 +766,7 @@ async function handleButtonClick(field, row) {
 }
 
 function fieldChange(value, field, row) {
+  if (props.readOnly || field.disabled || field.read_only) return
   value = Array.isArray(value)
     ? value
     : typeof value === 'object' && value !== null && 'value' in value

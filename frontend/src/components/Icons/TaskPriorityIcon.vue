@@ -22,10 +22,17 @@ const props = defineProps({
 })
 
 // Tallest bars faded per level: High is fully solid, no priority is fully faded
-const FADED_BARS = { High: 0, Medium: 1, Low: 2 }
+const FADED_BARS = { Critical: 0, High: 0, Medium: 1, Low: 2 }
 
 function barClass(barIndexFromTop) {
   const faded = FADED_BARS[props.priority] ?? 3
-  return barIndexFromTop < faded ? 'fill-ink-gray-3' : 'fill-ink-gray-6'
+  if (barIndexFromTop < faded) return 'fill-ink-gray-3'
+  return (
+    {
+      Critical: 'fill-red-700',
+      High: 'fill-red-500',
+      Medium: 'fill-yellow-500',
+    }[props.priority] || 'fill-ink-gray-6'
+  )
 }
 </script>

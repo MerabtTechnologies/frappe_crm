@@ -1,12 +1,38 @@
 <template>
-  <div></div>
+  <ProjectTaskModal
+    v-if="showProjectTaskModal"
+    v-model="showProjectTaskModal"
+    v-model:reloadTasks="activities"
+    :task="projectTask"
+    :doctype="doctype"
+    :doc="doc?.name"
+    @after="redirect('project-tasks')"
+  />
+  <GammaModal
+    v-if="showGammaProposalModal"
+    v-model="showGammaProposalModal"
+    :defaults="gammaProposal"
+    @after="activities?.reload()"
+  />
+  <QuotationModal
+    v-if="showQuotationModal"
+    v-model="showQuotationModal"
+    :defaults="quotation"
+    :doctype="doctype"
+    @after="redirect('quotations')"
+  />
 </template>
 <script setup>
 import { useDoctypeModal } from '@/composables/doctypeModal'
 import { useTelemetry } from '@framework/ui/telemetry'
 import { useCrmOnboarding } from '@/composables/onboarding'
 import { call } from 'frappe-ui'
+import { ref } from 'vue'
+import { dayjs } from 'frappe-ui'
 import { useRoute, useRouter } from 'vue-router'
+import ProjectTaskModal from '@/components/Modals/ProjectTaskModal.vue'
+import GammaModal from '@/components/Modals/GammaModal.vue'
+import QuotationModal from '@/components/Modals/QuotationModal.vue'
 
 const props = defineProps({
   doctype: { type: String, default: '' },
@@ -14,6 +40,8 @@ const props = defineProps({
 })
 
 const activities = defineModel({ type: Object })
+
+const now = dayjs()
 
 const { showModal } = useDoctypeModal()
 const { completeStep } = useCrmOnboarding()
@@ -28,6 +56,9 @@ function showTask(task) {
     defaults: {
       reference_doctype: props.doctype,
       reference_docname: props.doc?.name,
+      due_date: !task?.due_date
+        ? now.format('YYYY-MM-DD HH:mm:ss')
+        : task.due_date,
     },
     callbacks: {
       afterInsert: (d) => afterDoctype(d, true),
@@ -54,6 +85,95 @@ function updateTaskStatus(status, task) {
     activities.value.reload()
   })
 }
+
+// Project Tasks
+const showProjectTaskModal = ref(false)
+const projectTask = ref({})
+
+function showProjectTask(t) {
+  projectTask.value = t || {
+    subject: '',
+    description: '',
+    assigned_to: '',
+    due_date: '',
+    priority: 'Low',
+    status: 'Open',
+  }
+  showProjectTaskModal.value = true
+}
+
+// function gammaProposalModal() {
+//   import('@/components/Modals/GammaModal.vue')
+//     .then((module) => {
+//       return module.default
+//     })
+//     .then((GammaModal) => {
+//       defineComponent({
+//         components: { GammaModal },
+//         setup() {
+//           return {}
+//         },
+//       })
+// }
+const showGammaProposalModal = ref(false)
+const gammaProposal = ref({})
+function showGammaProposal(t) {
+  gammaProposal.value = t || {
+    title: '',
+    description: '',
+    customer: '',
+    valid_till: '',
+    status: 'Draft',
+    quotation: props.doctype === 'Quotation' ? props.doc.name : undefined,
+  }
+  showGammaProposalModal.value = true
+}
+const showQuotationModal = ref(false)
+const quotation = ref({})
+function showQuotation(q) {
+  const today = new Date().toISOString().split('T')[0]
+  quotation.value = q || {
+    title: '',
+    description: '',
+    customer: '',
+    valid_till: '',
+    status: 'Draft',
+    naming_series: 'SAL-QTN-.YYYY.-',
+    transaction_date: today, // Check if your fieldname is 'date' or 'transaction_date'
+    order_type: 'Sales',
+    quotation_to: props.doctype === 'CRM Deal' ? 'CRM Deal' : 'Customer',
+    party_name: props.doctype === 'CRM Deal' ? props.doc.name : undefined,
+  }
+  showQuotationModal.value = true
+}
+async function deleteProjectTask(name) {
+  await call('frappe.client.delete', {
+    doctype: 'Smart Task',
+    name,
+  })
+  activities.value.reload()
+}
+
+function updateProjectTaskStatus(status, task) {
+  call('frappe.client.set_value', {
+    doctype: 'Smart Task',
+    name: task.name,
+    fieldname: 'status',
+    value: status,
+  }).then(() => {
+    activities.value.reload()
+  })
+}
+// function updateGammaProposalStatus(status, task) {
+//   call('frappe.client.set_value', {
+//     doctype: 'Gamma Proposal',
+//     name: task.name,
+//     fieldname: 'status',
+//     value: status,
+//   }).then(() => {
+//     activities.value.reload()
+//   })
+// }
 
 // Notes
 function showNote(note) {
@@ -88,7 +208,9 @@ function afterDoctype(d, isInsert = false) {
   }
 
   if (isInsert) {
-    completeStep('create_first_' + name)
+    if (['CRM Lead', 'CRM Deal'].includes(props.doctype)) {
+      completeStep('create_first_' + name)
+    }
     capture(name + '_created')
   } else {
     capture(name + '_updated')
@@ -119,7 +241,7 @@ const route = useRoute()
 const router = useRouter()
 
 function redirect(tabName) {
-  if (route.name == 'Lead' || route.name == 'Deal') {
+  if (props.doc?.name) {
     let hash = '#' + tabName
     if (route.hash != hash) {
       router.push({ ...route, hash })
@@ -133,5 +255,10 @@ defineExpose({
   updateTaskStatus,
   showNote,
   createCallLog,
+  showProjectTask,
+  deleteProjectTask,
+  updateProjectTaskStatus,
+  showGammaProposal,
+  showQuotation,
 })
 </script>

@@ -10,7 +10,7 @@
     :modalRef="modalRef"
   />
   <FadedScrollableDiv class="flex flex-col h-full overflow-y-auto">
-    <QuotationsList v-if="title == 'Quotations'" :deal="docname" />
+    <QuotationsList v-if="title == 'ERPNext Quotations'" :deal="docname" />
     <div
       v-else-if="all_activities?.loading"
       class="flex flex-1 flex-col items-center justify-center gap-3 text-2xl-medium text-ink-gray-4"
@@ -73,6 +73,30 @@
       </div>
       <div v-else-if="title == 'Tasks'" class="px-3 pb-3 sm:px-10 sm:pb-5">
         <TaskArea :modalRef="modalRef" :tasks="activities" :doctype="doctype" />
+      </div>
+      <div
+        v-else-if="title == 'Project Tasks'"
+        class="px-3 pb-3 sm:px-10 sm:pb-5"
+      >
+        <ProjectTaskArea
+          :modalRef="projectModalProxy"
+          :tasks="activities"
+          :doctype="doctype"
+        />
+      </div>
+      <div v-else-if="title == 'Gamma'" class="px-3 pb-3 sm:px-10 sm:pb-5">
+        <GammaTemplates
+          :doctype="doctype"
+          :docname="docname"
+          :proposals="activities"
+        />
+      </div>
+      <div v-else-if="title == 'Quotations'" class="px-3 pb-3 sm:px-10 sm:pb-5">
+        <QuotationArea
+          :doctype="doctype"
+          :docname="docname"
+          :quotations="activities"
+        />
       </div>
       <div v-else-if="title == 'Calls'" class="activity">
         <div v-for="(call, i) in activities" :key="call.name">
@@ -468,6 +492,15 @@
       :top="top"
     />
   </FadedScrollableDiv>
+  <!-- <div>
+       <GammaTemplates
+      v-if="title == 'Gamma'"
+      :doctype="doctype"
+      :docname="docname"
+    />
+   </div> -->
+  <!-- Gamma Templates -->
+
   <div>
     <CommunicationArea
       v-if="['Emails', 'Comments', 'Activity'].includes(title)"
@@ -546,9 +579,14 @@ import InboundCallIcon from '@/components/Icons/InboundCallIcon.vue'
 import OutboundCallIcon from '@/components/Icons/OutboundCallIcon.vue'
 import FadedScrollableDiv from '@/components/FadedScrollableDiv.vue'
 import CommunicationArea from '@/components/CommunicationArea.vue'
+import GammaTemplates from '@/components/Activities/GammaTemplates.vue'
+import QuotationArea from '@/components/Activities/QuotationArea.vue'
+
 import WhatsappTemplateSelectorModal from '@/components/Modals/WhatsappTemplateSelectorModal.vue'
 import AllModals from '@/components/Activities/AllModals.vue'
 import FilesUploader from '@/components/FilesUploader/FilesUploader.vue'
+import ProjectTaskArea from '@/components/Activities/ProjectTaskArea.vue'
+import ProjectTaskIcon from '@/components/Icons/ProjectTaskIcon.vue'
 import TimelineTimestamp from '@/components/Activities/TimelineTimestamp.vue'
 import { startCase } from '@/utils'
 import { parseActivityHash } from '@/utils/activityHash'
@@ -614,6 +652,21 @@ const showFilesUploader = ref(false)
 const fieldLayoutTabIndex = ref(0)
 const fieldLayoutTabName = ref('')
 
+// Proxy object to map TaskArea actions to Project-specific modal functions
+const projectModalProxy = {
+  showTask: (t) => modalRef.value?.showProjectTask?.(t),
+  deleteTask: (name) => modalRef.value?.deleteProjectTask?.(name),
+  updateTaskStatus: (status, task) =>
+    modalRef.value?.updateProjectTaskStatus?.(status, task),
+}
+
+const gammaModalProxy = {
+  showGammaProposal: (t) => modalRef.value?.showGammaProposal?.(t),
+  deleteGammaProposal: (name) => modalRef.value?.deleteGammaProposal?.(name),
+  updateGammaProposalStatus: (status, task) =>
+    modalRef.value?.updateGammaProposalStatus?.(status, task),
+}
+
 const title = computed(
   () =>
     props.tabs?.find((tab) => tab.value === activeTab.value)?.name ||
@@ -633,8 +686,15 @@ const all_activities = createResource({
   params: { name: props.docname },
   cache: ['activity', props.docname],
   auto: true,
-  transform: ([versions, calls, notes, tasks, attachments]) => {
-    return { versions, calls, notes, tasks, attachments }
+  transform: ([
+    versions = [],
+    calls = [],
+    notes = [],
+    tasks = [],
+    attachments = [],
+    proposals = [],
+  ] = []) => {
+    return { versions, calls, notes, tasks, attachments, proposals }
   },
   onSuccess: () =>
     nextTick(() => {
@@ -688,7 +748,7 @@ onMounted(() => {
 
   nextTick(() => {
     const hash = route.hash.slice(1) || null
-    let tabNames = props.tabs?.map((tab) => tab.name)
+    let tabNames = props.tabs?.map((tab) => tab.value)
     if (!tabNames?.includes(hash)) {
       scroll(hash)
     }
@@ -710,7 +770,7 @@ function linkedRow(hash) {
 
 function scrollToHash(hash) {
   const id = parseActivityHash(hash).anchor || null
-  let tabNames = props.tabs?.map((tab) => tab.name)
+  let tabNames = props.tabs?.map((tab) => tab.value)
   if (!tabNames?.includes(id)) {
     scroll(id)
   }
@@ -751,7 +811,7 @@ const replyMessage = ref({})
 
 function get_activities() {
   if (!all_activities.data?.versions) return []
-  if (!all_activities.data?.calls.length)
+  if (!all_activities.data?.calls?.length)
     return all_activities.data.versions || []
   return [...all_activities.data.versions, ...all_activities.data.calls]
 }
@@ -776,6 +836,9 @@ const activities = computed(() => {
   } else if (title.value == 'Tasks') {
     if (!all_activities.data?.tasks) return []
     return sortByModified(all_activities.data.tasks)
+  } else if (title.value == 'Project Tasks') {
+    if (!all_activities.data?.tasks) return []
+    return sortByModified(all_activities.data.tasks)
   } else if (title.value == 'Notes') {
     if (!all_activities.data?.notes) return []
     // pinned notes first, then newest; sort a copy so the source list isn't reordered
@@ -787,6 +850,12 @@ const activities = computed(() => {
   } else if (title.value == 'Attachments') {
     if (!all_activities.data?.attachments) return []
     return sortByModified(all_activities.data.attachments)
+  } else if (title.value == 'Gamma') {
+    if (!all_activities.data?.proposals) return []
+    return sortByModified(all_activities.data.proposals)
+  } else if (title.value == 'Quotations') {
+    if (!all_activities.data?.proposals) return []
+    return sortByModified(all_activities.data.proposals)
   }
 
   _activities.forEach((activity) => {
@@ -871,6 +940,12 @@ const emptyText = computed(() => {
     text = __('No Attachments Found')
   } else if (title.value == 'WhatsApp') {
     text = __('No WhatsApp Messages Found')
+  } else if (title.value == 'Project Tasks') {
+    text = __('No Project Tasks Found')
+  } else if (title.value == 'Gamma') {
+    text = __('No Gamma Proposals Found')
+  } else if (title.value == 'Quotations') {
+    text = __('No Quotations Found')
   }
   return text
 })
@@ -905,6 +980,14 @@ const emptyTextDescription = computed(() => {
     )
   } else if (title.value == 'WhatsApp') {
     description = __('Start a conversation now!')
+  } else if (title.value == 'Project Tasks') {
+    description = __('No Project Tasks yet. Start adding project tasks now!')
+  } else if (title.value == 'Gamma') {
+    description = __(
+      'No Gamma Proposals yet. Start creating AI-generated proposals now!',
+    )
+  } else if (title.value == 'Quotations') {
+    description = __('No Quotations yet. Start creating quotations now!')
   }
   return description
 })
@@ -927,6 +1010,8 @@ const emptyTextIcon = computed(() => {
     icon = AttachmentIcon
   } else if (title.value == 'WhatsApp') {
     icon = WhatsAppIcon
+  } else if (title.value == 'Project Tasks') {
+    icon = ProjectTaskIcon
   }
   return h(icon, { class: 'text-ink-gray-4' })
 })

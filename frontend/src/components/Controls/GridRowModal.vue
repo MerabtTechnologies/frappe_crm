@@ -36,6 +36,7 @@
             :data="data"
             :doctype="doctype"
             :isGridRow="true"
+            :rowReadOnly="rowReadOnly"
           />
         </div>
       </div>
@@ -56,6 +57,7 @@ const props = defineProps({
   doctype: { type: String, default: '' },
   parentDoctype: { type: String, default: '' },
   parentFieldname: { type: String, default: '' },
+  rowReadOnly: { type: Boolean, default: false },
 })
 
 const { isManager } = usersStore()

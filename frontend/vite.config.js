@@ -124,6 +124,46 @@ export default defineConfig(() => {
         allow: [path.resolve(import.meta.dirname, '../..')],
       },
     },
+    build: {
+      cssCodeSplit: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes('node_modules')) return
+
+            // Preserve the dynamic import order of Leaflet and its global plugins.
+            // Grouping them with eager marker assets runs Draw before window.L exists.
+            if (id.includes('/leaflet')) return
+
+            if (
+              id.includes('/echarts/') ||
+              id.includes('/zrender/') ||
+              id.includes('/vue-echarts/')
+            ) {
+              return 'vendor-echarts'
+            }
+
+            if (
+              id.includes('/@tiptap/') ||
+              id.includes('/prosemirror/') ||
+              id.includes('/lowlight/')
+            ) {
+              return 'vendor-editor'
+            }
+
+            if (id.includes('/firebase/')) {
+              return 'vendor-firebase'
+            }
+
+            if (id.includes('/frappe-ui/')) {
+              return 'vendor-frappe-ui'
+            }
+
+            return 'vendor-misc'
+          },
+        },
+      },
+    },
   }
 
   config.plugins.unshift(
