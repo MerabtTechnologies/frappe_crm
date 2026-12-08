@@ -13,8 +13,8 @@
           :label="__('Notifications')"
           :icon="NotificationsIcon"
           :isCollapsed="isSidebarCollapsed"
-          @click="() => toggleNotificationPanel()"
           class="relative mx-2 my-[1.5px]"
+          @click="() => toggleNotificationPanel()"
         >
           <template #right>
             <Badge
@@ -42,18 +42,22 @@
         </div>
         <div class="mt-2 text-sm text-ink-gray-8">
           <div class="flex justify-between">
-            <span class="text-xs text-ink-gray-5">{{ __('Target') }}</span>
-            <span class="font-semibold">{{ formatCurrency(currentMonth.target_amount) }}</span>
+            <span class="text-xs text-ink-gray-5">{{ __('Total Target') }}</span>
+            <span class="font-semibold">{{currentMonthData.calculation_based_on === "Quantity" ? formatToTwoDecimals(currentMonth.target_qty) : formatCurrency(currentMonth.target_amount) }}</span>
+          </div>
+          <div class="flex justify-between mt-1">
+            <span class="text-xs text-ink-gray-5">{{ __('Daily Target') }}</span>
+            <span class="font-semibold">{{ currentMonthData.calculation_based_on === "Quantity" ? formatToTwoDecimals(daily_totals.target_qty) : formatCurrency(daily_totals.target_amount) }}</span>
           </div>
           <div class="flex justify-between mt-1">
             <span class="text-xs text-ink-gray-5">{{ __('Achieved') }}</span>
-            <span class="font-semibold">{{ formatCurrency(currentMonth.achieved_amount) }}</span>
+            <span class="font-semibold">{{ currentMonthData.calculation_based_on === "Quantity" ? formatToTwoDecimals(currentMonth.achieved_qty) :  formatCurrency(currentMonth.achieved_amount) }}</span>
           </div>
           <div class="mt-2">
             <div class="w-full bg-surface-gray-2 rounded h-2 overflow-hidden">
-              <div class="bg-green-500 h-2" :style="{ width: (currentMonth.completion_percentage || 0) + '%' }"></div>
+              <div class="bg-green-500 h-2" :style="{ width: currentMonthData.calculation_based_on === 'Quantity' ? (formatToTwoDecimals(daily_totals.completion_percentage_qty) || 0 ) + '%' : ((daily_totals.completion_percentage || 0) + '%') }"></div>
             </div>
-            <div class="text-right text-xs text-ink-gray-5 mt-1">{{ (currentMonth.completion_percentage || 0).toFixed(2) }}%</div>
+            <div class="text-right text-xs text-ink-gray-5 mt-1">Daily Achieved: {{ currentMonthData.calculation_based_on === "Quantity" ? formatToTwoDecimals(daily_totals.completion_percentage_qty) : (daily_totals.completion_percentage || 0).toFixed(2) }}%</div>
           </div>
         </div>
       </div>
@@ -87,6 +91,7 @@
           <nav class="flex flex-col">
             <SidebarLink
               v-for="link in view.views"
+              :key="link.label"
               :icon="link.icon"
               :label="__(link.label)"
               :to="link.to"
@@ -99,6 +104,10 @@
     </div>
     <div class="m-2 flex flex-col gap-1">
       <div class="flex flex-col gap-2 mb-1">
+        <SalesHierarchyBanner
+          v-if="showSalesHierarchyBanner"
+          :isSidebarCollapsed="isSidebarCollapsed"
+        />
         <SignupBanner
           v-if="isDemoSite"
           :isSidebarCollapsed="isSidebarCollapsed"
@@ -114,6 +123,17 @@
           :isSidebarCollapsed="isSidebarCollapsed"
         />
       </div>
+      <SidebarLink
+        v-if="isManager() && isDemoDataCreated"
+        class="text-ink-red-3 hover:bg-surface-red-2 focus:bg-surface-red-2"
+        :label="__('Clear Demo Data')"
+        :isCollapsed="isSidebarCollapsed"
+        @click="() => clearDemoData()"
+      >
+        <template #icon>
+          <BrushCleaningIcon class="h-4 w-4" />
+        </template>
+      </SidebarLink>
       <SidebarLink
         v-if="isOnboardingStepsCompleted"
         :label="__('Help')"
@@ -132,8 +152,8 @@
       <SidebarLink
         :label="isSidebarCollapsed ? __('Expand') : __('Collapse')"
         :isCollapsed="isSidebarCollapsed"
-        @click="isSidebarCollapsed = !isSidebarCollapsed"
         class=""
+        @click="isSidebarCollapsed = !isSidebarCollapsed"
       >
         <template #icon>
           <span class="grid h-4 w-4 flex-shrink-0 place-items-center">
@@ -166,6 +186,7 @@
 </template>
 
 <script setup>
+import BrushCleaningIcon from '~icons/lucide/brush-cleaning'
 import LucideLayoutDashboard from '~icons/lucide/layout-dashboard'
 import CRMLogo from '@/components/Icons/CRMLogo.vue'
 import InviteIcon from '@/components/Icons/InviteIcon.vue'
@@ -202,6 +223,7 @@ import RefreshIcon from '@/components/Icons/RefreshIcon.vue'
 import SidebarLink from '@/components/SidebarLink.vue'
 import Notifications from '@/components/Notifications.vue'
 import Settings from '@/components/Settings/Settings.vue'
+import SalesHierarchyBanner from '@/components/SalesHierarchyBanner.vue'
 import { viewsStore } from '@/stores/views'
 import {
   unreadNotificationsCount,
@@ -211,6 +233,7 @@ import { usersStore } from '@/stores/users'
 import { sessionStore } from '@/stores/session'
 import { showSettings, activeSettingsPage } from '@/composables/settings'
 import { showChangePasswordModal } from '@/composables/modals'
+import { useBroadcast } from '@/composables/useBroadcast.js'
 import { FeatherIcon, call, createResource } from 'frappe-ui'
 import {
   SignupBanner,
@@ -225,12 +248,15 @@ import {
 } from 'frappe-ui/frappe'
 import router from '@/router'
 import { useStorage } from '@vueuse/core'
+import { useDemoData } from '@/composables/demoData'
 import { ref, reactive, computed, h, markRaw, onMounted } from 'vue'
 import DotIcon from '../Icons/DotIcon.vue'
 
 const { getPinnedViews, getPublicViews } = viewsStore()
 const { toggle: toggleNotificationPanel } = notificationsStore()
 const { capture } = useTelemetry()
+const { clearDemoData, isDemoDataCreated } = useDemoData()
+const { send } = useBroadcast()
 
 const isSidebarCollapsed = useStorage('isSidebarCollapsed', false)
 
@@ -242,10 +268,12 @@ const currentMonthResource = createResource({
   },
 })
 
+const currentMonthData = computed(() => (currentMonthResource.data ? currentMonthResource.data : {}))
 const currentMonth = computed(() => (currentMonthResource.data ? currentMonthResource.data.month : null))
 const currentCurrency = computed(() => (currentMonthResource.data ? currentMonthResource.data.currency : 'INR'))
 const currentTotals = computed(() => (currentMonthResource.data ? currentMonthResource.data.totals : {}))
 const currentLoading = computed(() => !!currentMonthResource.loading)
+const daily_totals = computed(() => currentMonthResource.data?.daily_totals ? currentMonthResource.data.daily_totals : {})
 
 function refreshCurrentMonth() {
   try {
@@ -269,6 +297,7 @@ const { user } = sessionStore()
 const { users, isManager, isProjectManager } = usersStore()
 const { isOnboardingStepsCompleted, setUp } = useOnboarding('frappecrm')
 
+const showSalesHierarchyBanner = ref(!!window.show_sales_hierarchy_banner)
 
 const links = [
   {
@@ -475,6 +504,10 @@ function getIcon(routeName, icon) {
     }
   }
 
+  function formatToTwoDecimals(value) {
+    return Number(value || 0).toFixed(2)
+  }
+
 async function getFirstLead() {
   let firstLead = localStorage.getItem('firstLead' + user)
   if (firstLead) return firstLead
@@ -510,6 +543,7 @@ const steps = reactive([
     onClick: () => {
       minimize.value = true
       router.push({ name: 'Leads' })
+      send('trigger_lead_create', true)
       capture('onboarding_step_clicked_create_first_lead')
     },
   },
