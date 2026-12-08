@@ -1,8 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { call } from 'frappe-ui'
 import { usersStore } from '@/stores/users'
 import { sessionStore } from '@/stores/session'
 import { viewsStore } from '@/stores/views'
+import { getLandingPage, landingRoute, viewRoute } from '@/utils/landingPage'
 
 export const listRouteDoctypes = {
   Leads: 'CRM Lead',
@@ -53,6 +54,7 @@ const routes = [
   {
     path: '/',
     name: 'Home',
+    component: () => import('@/pages/Home.vue'),
   },
   {
     path: '/notifications',
@@ -308,8 +310,27 @@ const routes = [
   },
 ]
 
+const isMobileView = () => window.innerWidth < 768
+
 const handleMobileView = (componentName) => {
-  return window.innerWidth < 768 ? `Mobile${componentName}` : componentName
+  return isMobileView() ? `Mobile${componentName}` : componentName
+}
+
+async function mobileHomeRoute() {
+  const { views, getDefaultView } = viewsStore()
+  await views.promise
+
+  const defaultView = getDefaultView()
+  return defaultView ? viewRoute(defaultView) : { name: 'Leads' }
+}
+
+async function landingPageRoute() {
+  const page = getLandingPage()
+  if (page === 'Home') return null
+
+  const { views } = viewsStore()
+  await views.promise
+  return landingRoute(page, views.data, (name) => router.hasRoute(name))
 }
 
 let router = createRouter({
@@ -362,34 +383,14 @@ export async function beforeNavigation(to, from, next) {
     !isProjectManager()
   ) {
     next({ name: 'Not Permitted Project' })
-  } else if (to.name === 'Home' && isLoggedIn) {
-    const { views, getDefaultView } = viewsStore()
-    await views.promise
-
-    let defaultView = getDefaultView()
-    if (!defaultView) {
-      next({ name: 'Leads', query: to.query })
-      return
-    }
-
-    let { route_name, type, name, is_standard } = defaultView
-    if (!listRouteDoctypes[route_name]) {
-      return next({
-        name: 'Leads',
-        params: { viewType: 'list' },
-        query: to.query,
-      })
-    }
-
-    if (name && !is_standard) {
-      next({
-        name: route_name,
-        params: { viewType: type },
-        query: { ...to.query, view: name },
-      })
-    } else {
-      next({ name: route_name, params: { viewType: type }, query: to.query })
-    }
+  } else if (to.name === 'Home' && isLoggedIn && isMobileView()) {
+    // the mobile shell has no Home page; open the user's default view instead
+    next(await mobileHomeRoute())
+  } else if (to.name === 'Home' && isLoggedIn && from === START_LOCATION) {
+    // first load only: honour the landing page picked in Settings, otherwise render Home
+    const landing = await landingPageRoute()
+    if (landing) next(landing)
+    else next()
   } else if (!isLoggedIn) {
     window.location.href = '/login?redirect-to=/crm'
   } else if (to.matched.length === 0) {

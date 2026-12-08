@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { START_LOCATION } from 'vue-router'
 
 const mocks = vi.hoisted(() => ({
   session: { isLoggedIn: true, user: 'sales@example.test' },
@@ -25,6 +26,7 @@ beforeEach(async () => {
   vi.resetModules()
   vi.clearAllMocks()
   localStorage.clear()
+  delete window.sysdefaults
   mocks.users.isCrmUser.mockReturnValue(true)
   mocks.users.isProjectManager.mockReturnValue(true)
   mocks.users.isAdmin.mockReturnValue(false)
@@ -35,7 +37,7 @@ beforeEach(async () => {
   guard = (await import('@/router')).beforeNavigation
 })
 
-async function navigate(name, overrides = {}) {
+async function navigate(name, overrides = {}, from = {}) {
   const next = vi.fn()
   await guard(
     {
@@ -46,7 +48,7 @@ async function navigate(name, overrides = {}) {
       matched: [{}],
       ...overrides,
     },
-    {},
+    from,
     next,
   )
   expect(next).toHaveBeenCalledTimes(1)
@@ -116,16 +118,16 @@ describe('merge route contracts', () => {
     })
   })
 
-  it('drops invalid home view metadata while retaining filters', async () => {
-    mocks.views.getDefaultView.mockReturnValue({
-      route_name: 'Removed',
-      type: 'kanban',
-      name: 'Invalid',
-    })
-    expect(await navigate('Home')).toEqual({
-      name: 'Leads',
-      params: { viewType: 'list' },
-      query: { filters: 'dashboard-filter' },
+  it('renders the Home page when no landing page is configured', async () => {
+    window.sysdefaults = {}
+    expect(await navigate('Home', {}, START_LOCATION)).toBeUndefined()
+    expect(mocks.views.getDefaultView).not.toHaveBeenCalled()
+  })
+
+  it('honours a configured landing page on first load', async () => {
+    window.sysdefaults = { crm_landing_page: 'Projects' }
+    expect(await navigate('Home', {}, START_LOCATION)).toEqual({
+      name: 'Projects',
     })
   })
 

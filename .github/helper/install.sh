@@ -21,6 +21,8 @@ mkdir ~/frappe-bench/sites/test_site
 
 cp -r "${GITHUB_WORKSPACE}/.github/helper/site_config.json" ~/frappe-bench/sites/test_site/site_config.json
 
+# The MariaDB 11.4+ client requires SSL by default; the mariadb:10.6 service has none.
+printf '[client]\nskip-ssl\n' > ~/.my.cnf
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL character_set_server = 'utf8mb4'"
 mariadb --host 127.0.0.1 --port 3306 -u root -proot -e "SET GLOBAL collation_server = 'utf8mb4_unicode_ci'"
 
@@ -82,14 +84,11 @@ fi
 bench setup requirements --dev
 
 bench start &>> ~/frappe-bench/bench_start.log &
-CI=Yes bench build --app frappe &
-build_pid=$!
+# Emails resolve CSS through assets.json; tests never load the built bundles.
+mkdir -p sites/assets && echo '{}' > sites/assets/assets.json
 
 if [ -f "${DB_SNAPSHOT}/test_site.sql.gz" ]; then
     restore_site
 else
     install_site
 fi
-
-# A restored snapshot finishes before the build; tests need its assets.json
-wait "$build_pid"
