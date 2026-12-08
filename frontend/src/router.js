@@ -383,34 +383,14 @@ export async function beforeNavigation(to, from, next) {
     !isProjectManager()
   ) {
     next({ name: 'Not Permitted Project' })
-  } else if (to.name === 'Home' && isLoggedIn) {
-    const { views, getDefaultView } = viewsStore()
-    await views.promise
-
-    let defaultView = getDefaultView()
-    if (!defaultView) {
-      next({ name: 'Leads', query: to.query })
-      return
-    }
-
-    let { route_name, type, name, is_standard } = defaultView
-    if (!listRouteDoctypes[route_name]) {
-      return next({
-        name: 'Leads',
-        params: { viewType: 'list' },
-        query: to.query,
-      })
-    }
-
-    if (name && !is_standard) {
-      next({
-        name: route_name,
-        params: { viewType: type },
-        query: { ...to.query, view: name },
-      })
-    } else {
-      next({ name: route_name, params: { viewType: type }, query: to.query })
-    }
+  } else if (to.name === 'Home' && isLoggedIn && isMobileView()) {
+    // the mobile shell has no Home page; open the user's default view instead
+    next(await mobileHomeRoute())
+  } else if (to.name === 'Home' && isLoggedIn && from === START_LOCATION) {
+    // first load only: honour the landing page picked in Settings, otherwise render Home
+    const landing = await landingPageRoute()
+    if (landing) next(landing)
+    else next()
   } else if (!isLoggedIn) {
     window.location.href = '/login?redirect-to=/crm'
   } else if (to.matched.length === 0) {
