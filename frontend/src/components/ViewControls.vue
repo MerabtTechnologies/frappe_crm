@@ -42,6 +42,14 @@
             :hideLabel="isMobileView"
             @update="updateGroupBy"
           />
+          <GroupSummaryButton
+            v-if="canGroup"
+            :modelValue="groupSummary"
+            :doctype="doctype"
+            :exclude="options.groupByExclude"
+            hideLabel
+            @update:modelValue="updateGroupSummary"
+          />
           <Filter
             v-model="list"
             :doctype="doctype"
@@ -49,7 +57,7 @@
             @update="updateFilter"
           />
           <SortBy
-            v-if="route.params.viewType !== 'kanban'"
+            v-if="route.params.viewType !== 'kanban' && !groupSummary"
             v-model="list"
             :doctype="doctype"
             :hideLabel="isMobileView"
@@ -210,14 +218,22 @@
           :doctype="doctype"
           @update="updateGroupBy"
         />
+        <GroupSummaryButton
+          v-if="canGroup"
+          :modelValue="groupSummary"
+          :doctype="doctype"
+          :exclude="options.groupByExclude"
+          @update:modelValue="updateGroupSummary"
+        />
         <Filter
           v-model="list"
           :doctype="doctype"
           :default_filters="defaultFilters"
           @update="updateFilter"
         />
+        <!-- a grouped list sorts from its column headers instead -->
         <SortBy
-          v-if="route.params.viewType !== 'kanban'"
+          v-if="route.params.viewType !== 'kanban' && !groupSummary"
           v-model="list"
           :doctype="doctype"
           @update="updateSort"
@@ -335,7 +351,7 @@
         ]"
         :placeholder="__('Excel')"
       />
-      <div class="mt-3">
+      <div v-if="!groupSummary" class="mt-3">
         <FormControl
           v-model="export_all"
           type="checkbox"
@@ -358,6 +374,11 @@ import ListIcon from '@/components/Icons/ListIcon.vue'
 import KanbanIcon from '@/components/Icons/KanbanIcon.vue'
 import GroupByIcon from '@/components/Icons/GroupByIcon.vue'
 import QuickFilterField from '@/components/QuickFilterField.vue'
+import {
+  GroupBy as GroupSummaryButton,
+  parseGroupBy,
+  serializeGroupBy,
+} from '@framework/ui/components/GroupBy'
 import EditIcon from '@/components/Icons/EditIcon.vue'
 import DuplicateIcon from '@/components/Icons/DuplicateIcon.vue'
 import CheckIcon from '@/components/Icons/CheckIcon.vue'
@@ -556,6 +577,20 @@ usePageMeta(() => {
   }
 })
 
+// a saved view carries its own type; otherwise the route's
+function viewTypeOf(_view) {
+  return _view?.type || route.params.viewType || 'list'
+}
+
+// only list views of a host that renders the grouped table can be grouped
+const canGroup = computed(
+  () =>
+    Boolean(props.options?.groupSummary) &&
+    viewTypeOf(
+      getView(route.query.view, route.params.viewType, props.doctype),
+    ) === 'list',
+)
+
 const view = ref({
   name: '',
   label: '',
@@ -663,11 +698,8 @@ watch(
 function getParams() {
   let _view = getView(route.query.view, route.params.viewType, props.doctype)
   const view_name = _view?.name || ''
-  const view_type = _view?.type || route.params.viewType || 'list'
-  // Prefer any unsaved filters stored in localStorage (so a hard reload
-  // restores the user's unsaved changes) over the saved view filters.
-  let filters = (_view?.filters && JSON.parse(_view.filters)) || {}
-  // unsaved state is restored on mount; keep getParams simple
+  const view_type = viewTypeOf(_view)
+  const filters = (_view?.filters && JSON.parse(_view.filters)) || {}
   const order_by = _view?.order_by || 'modified desc'
   const group_by_field = _view?.group_by_field || 'owner'
   const columns = _view?.columns || ''
@@ -715,6 +747,7 @@ function getParams() {
       custom_view_name: view_name,
       view_type: view_type,
       group_by_field: group_by_field,
+      group_by_settings: parseGroupBy(_view?.group_by_settings),
     },
     column_field: column_field,
     title_field: title_field,
@@ -728,6 +761,8 @@ function getParams() {
 }
 
 let listResource
+// set by reload() when it is called while a request is in flight
+let reloadQueued = false
 
 const pageFiltersKey = Object.keys(defaultFilters.value).length
   ? [JSON.stringify(defaultFilters.value)]
@@ -754,8 +789,9 @@ listResource = createResource({
       default_filters: defaultFilters.value,
       view: {
         custom_view_name: cv?.name || '',
-        view_type: cv?.type || route.params.viewType || 'list',
+        view_type: viewTypeOf(cv),
         group_by_field: params?.view?.group_by_field || 'owner',
+        group_by_settings: params?.view?.group_by_settings || null,
       },
       column_field: data.column_field,
       title_field: data.title_field,
@@ -770,6 +806,12 @@ listResource = createResource({
 })
 
 list.value = listResource
+
+// one summary row per group, like desk's report view; stored on the list params
+const groupSummary = computed(() =>
+  canGroup.value ? listResource.params?.view?.group_by_settings || null : null,
+)
+
 // Keep an unsaved view change on cached re-entry; don't reset to the saved view (frappe/crm#2833).
 // kanban_columns is excluded: pagination (load more) mutates it without being a user edit.
 const dirtySignature = (p) =>
@@ -777,6 +819,7 @@ const dirtySignature = (p) =>
     p.filters || {},
     p.order_by,
     p.view?.group_by_field,
+    parseGroupBy(p.view?.group_by_settings),
     p.column_field,
     p.title_field,
     p.kanban_fields,
@@ -830,8 +873,21 @@ function getListParams() {
   return listResource.params
 }
 
+// A reload asked for while a request is in flight (e.g. the saved views load
+// after the first list request went out without the view's filters) must not
+// be dropped, or the list stays unfiltered. Run it once the request settles.
+// frappe-ui sets loading to false after onSuccess, so wait on loading itself.
+watch(isLoading, (loading) => {
+  if (loading || !reloadQueued) return
+  reloadQueued = false
+  reload()
+})
+
 function reload() {
-  if (isLoading.value) return
+  if (isLoading.value) {
+    reloadQueued = true
+    return
+  }
   // Don't overwrite unsaved filter changes when refreshing.
   // If the view has pending updates (viewUpdated), preserve the
   // current `list.value.params` so user's filters remain in the UI.
@@ -840,12 +896,11 @@ function reload() {
   const force = args[0] === true
   if (!viewUpdated.value || force) {
     list.value.params = getParams()
-  } else {
-    if (!list.value.params) {
-      list.value.params = getParams()
-    }
+  } else if (!list.value.params) {
+    list.value.params = getParams()
   }
-  list.value.reload()
+  listResource.params = list.value.params
+  listResource.reload()
 }
 
 const showExportDialog = ref(false)
@@ -857,34 +912,62 @@ function updateSelections(selections) {
   selectedRows.value = Array.from(selections)
 }
 
-async function exportRows() {
-  let fields = JSON.stringify(list.value.data.columns.map((f) => f.key))
+function resolveCurrentUser(filters) {
   const userId = getUser()?.name
-  let filters = {
-    ...list.value.params.filters,
-    ...defaultFilters.value,
-  }
-
   // Only resolve @me placeholders when we know the current user; otherwise
   // leave filters untouched rather than emitting undefined / "%undefined%".
-  if (userId) {
-    Object.keys(filters).forEach((key) => {
-      const value = filters[key]
+  if (!userId) return filters
+  Object.keys(filters).forEach((key) => {
+    const value = filters[key]
 
-      // Handle direct filter format: { owner: "@me" }
-      if (value === '@me') {
-        filters[key] = userId
-        return
-      }
-      if (!Array.isArray(value)) return
-      // Handle all operator-based filter format: { owner: ["=", "@me"], _assign: ["LIKE", "%@me%"] }
-      filters[key] = value.map((entry) =>
-        entry === '@me' ? userId : entry === '%@me%' ? `%${userId}%` : entry,
-      )
-    })
-  }
+    // Handle direct filter format: { owner: "@me" }
+    if (value === '@me') {
+      filters[key] = userId
+      return
+    }
+    if (!Array.isArray(value)) return
+    // Handle all operator-based filter format: { owner: ["=", "@me"], _assign: ["LIKE", "%@me%"] }
+    filters[key] = value.map((entry) =>
+      entry === '@me' ? userId : entry === '%@me%' ? `%${userId}%` : entry,
+    )
+  })
+  return filters
+}
 
-  filters = JSON.stringify(filters)
+const currentFilters = computed(() =>
+  resolveCurrentUser({
+    ...(list.value.params?.filters || {}),
+    ...defaultFilters.value,
+  }),
+)
+
+async function exportRows() {
+  let filters = JSON.stringify(currentFilters.value)
+
+  // a grouped list exports what it shows: one row per group, every group
+  window.location.href = groupSummary.value
+    ? groupedExportUrl(filters)
+    : listExportUrl(filters)
+
+  showExportDialog.value = false
+  export_all.value = false
+  export_type.value = 'Excel'
+}
+
+function groupedExportUrl(filters) {
+  const grouped = serializeGroupBy(groupSummary.value)
+  return (
+    `/api/method/frappe.desk.reportview.export_query?file_format_type=${export_type.value}` +
+    `&title=${encodeURIComponent(props.doctype)}&doctype=${encodeURIComponent(props.doctype)}` +
+    `&fields=${encodeURIComponent(JSON.stringify(grouped.fields))}` +
+    `&filters=${encodeURIComponent(filters)}` +
+    `&group_by=${encodeURIComponent(grouped.group_by)}` +
+    `&order_by=${encodeURIComponent(grouped.order_by || '')}&view=Report`
+  )
+}
+
+function listExportUrl(filters) {
+  let fields = JSON.stringify(list.value.data.columns.map((f) => f.key))
 
   let order_by = list.value.params.order_by
   let page_length = list.value.params.page_length
@@ -898,12 +981,7 @@ async function exportRows() {
   if (selectedRows.value?.length && !export_all.value) {
     url += `&selected_items=${JSON.stringify(selectedRows.value)}`
   }
-
-  window.location.href = url
-
-  showExportDialog.value = false
-  export_all.value = false
-  export_type.value = 'Excel'
+  return url
 }
 
 let standardViews = []
@@ -1359,6 +1437,20 @@ function updateSort(order_by) {
   list.value.reload()
 }
 
+function updateGroupSummary(settings) {
+  viewUpdated.value = true
+  if (!defaultParams.value) {
+    defaultParams.value = getParams()
+  }
+  // set in place: swapping the params object makes the grouped table refetch
+  defaultParams.value.view.group_by_settings = settings
+  getListParams().view.group_by_settings = settings
+
+  if (!route.query.view) {
+    createOrUpdateStandardView()
+  }
+}
+
 function updateGroupBy(group_by_field) {
   viewUpdated.value = true
   if (!defaultParams.value) {
@@ -1398,6 +1490,21 @@ function updateColumns(obj) {
     list.value.reload()
   }
   viewUpdated.value = true
+}
+
+// saves read the grouping from the list params, its only copy
+function groupBySettingsToSave() {
+  return getListParams().view?.group_by_settings || null
+}
+
+function persistCustomView() {
+  view.value.doctype = props.doctype
+  call('crm.fcrm.doctype.crm_view_settings.crm_view_settings.update', {
+    view: { ...view.value, group_by_settings: groupBySettingsToSave() },
+  }).then(() => {
+    reloadView()
+    viewUpdated.value = false
+  })
 }
 
 function getKanbanStatusType(status) {
@@ -1707,7 +1814,10 @@ function createView() {
   view.value.name = ''
   view.value.label = ''
   view.value.icon = ''
-  viewModalObj.value = view.value
+  viewModalObj.value = {
+    ...view.value,
+    group_by_settings: groupBySettingsToSave(),
+  }
   viewModalObj.value.mode = 'create'
   showViewModal.value = true
 }
@@ -1869,6 +1979,9 @@ function likeDoc({ name, liked }) {
 }
 
 defineExpose({
+  groupSummary,
+  currentFilters,
+  updateGroupSummary,
   applyFilter,
   applyLikeFilter,
   likeDoc,

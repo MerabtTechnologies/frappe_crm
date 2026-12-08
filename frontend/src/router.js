@@ -1,8 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import { call } from 'frappe-ui'
 import { usersStore } from '@/stores/users'
 import { sessionStore } from '@/stores/session'
 import { viewsStore } from '@/stores/views'
+import { getLandingPage, landingRoute, viewRoute } from '@/utils/landingPage'
 
 export const listRouteDoctypes = {
   Leads: 'CRM Lead',
@@ -53,6 +54,7 @@ const routes = [
   {
     path: '/',
     name: 'Home',
+    component: () => import('@/pages/Home.vue'),
   },
   {
     path: '/notifications',
@@ -308,8 +310,27 @@ const routes = [
   },
 ]
 
+const isMobileView = () => window.innerWidth < 768
+
 const handleMobileView = (componentName) => {
-  return window.innerWidth < 768 ? `Mobile${componentName}` : componentName
+  return isMobileView() ? `Mobile${componentName}` : componentName
+}
+
+async function mobileHomeRoute() {
+  const { views, getDefaultView } = viewsStore()
+  await views.promise
+
+  const defaultView = getDefaultView()
+  return defaultView ? viewRoute(defaultView) : { name: 'Leads' }
+}
+
+async function landingPageRoute() {
+  const page = getLandingPage()
+  if (page === 'Home') return null
+
+  const { views } = viewsStore()
+  await views.promise
+  return landingRoute(page, views.data, (name) => router.hasRoute(name))
 }
 
 let router = createRouter({

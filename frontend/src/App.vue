@@ -20,8 +20,10 @@
 
       <NotPermitted v-if="$route.name === 'Not Permitted'" />
       <router-view v-else-if="$route.name === 'Setup'" />
-      <Layout v-else-if="session.isLoggedIn" class="isolate">
-        <router-view :key="$route.meta.viewKey || $route.fullPath" />
+      <Layout v-else-if="session.isLoggedIn && $route.name" class="isolate">
+        <router-view
+          :key="$route.meta.viewKey || $route.fullPath.split('#')[0]"
+        />
       </Layout>
       <Dialog
         v-model:open="showModal"
@@ -123,6 +125,7 @@ import {
 } from 'vue'
 import { bannerStore } from '@/stores/banner'
 import { useRouter } from 'vue-router'
+import { layoutFor } from '@/components/Layouts/layouts'
 
 import { toast, createResource, Dialog } from 'frappe-ui'
 import LucideBadge from '~icons/lucide/badge-info'
@@ -158,19 +161,7 @@ const NotPermitted = defineAsyncComponent(
   () => import('@/pages/NotPermitted.vue'),
 )
 
-const MobileLayout = defineAsyncComponent(
-  () => import('./components/Layouts/MobileLayout.vue'),
-)
-const DesktopLayout = defineAsyncComponent(
-  () => import('./components/Layouts/DesktopLayout.vue'),
-)
-const Layout = computed(() => {
-  if (window.innerWidth < 640) {
-    return MobileLayout
-  } else {
-    return DesktopLayout
-  }
-})
+const Layout = computed(() => layoutFor(window.innerWidth))
 
 const showSplash = ref(true)
 
