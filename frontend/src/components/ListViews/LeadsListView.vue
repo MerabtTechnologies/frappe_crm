@@ -261,6 +261,7 @@ import {
 import { sessionStore } from '@/stores/session'
 import { ref, computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { toTitleCase } from '@/utils'
 
 defineProps({
   rows: { type: Array, required: true },

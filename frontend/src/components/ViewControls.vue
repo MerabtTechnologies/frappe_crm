@@ -79,11 +79,23 @@
         </div>
       </div>
       <div
-        v-if="viewUpdated && route.query.view && (!view.public || isManager())"
+        v-if="viewUpdated && (!view.public || isManager())"
         class="flex flex-row-reverse items-center gap-2 border-r pr-2"
       >
         <Button :label="__('Cancel')" @click="cancelChanges" />
-        <Button :label="__('Save Changes')" @click="saveView" />
+        <Button
+          :label="__('Save Changes')"
+          :loading="savingView"
+          @click="saveView"
+        />
+      </div>
+      <div v-if="showMobileQuickSearch" class="mt-2">
+        <input
+          v-model="mobileSearchQuery"
+          @input="onMobileSearch"
+          class="form-input w-full"
+          :placeholder="__('Search')"
+        />
       </div>
     </div>
   </div>
@@ -176,11 +188,15 @@
     <div class="-ml-2 h-[70%] border-l" />
     <div class="flex items-center gap-2">
       <div
-        v-if="viewUpdated && route.query.view && (!view.public || isManager())"
+        v-if="viewUpdated && (!view.public || isManager())"
         class="flex items-center gap-2 border-r pr-2"
       >
         <Button :label="__('Cancel')" @click="cancelChanges" />
-        <Button :label="__('Save Changes')" @click="saveView" />
+        <Button
+          :label="__('Save Changes')"
+          :loading="savingView"
+          @click="saveView"
+        />
       </div>
       <div class="flex items-center gap-2">
         <Button
@@ -290,6 +306,7 @@
     :options="{
       afterCreate: async (v) => {
         await reloadView()
+        clearUnsaved()
         viewUpdated = false
         router.push({
           name: route.name,
@@ -299,6 +316,7 @@
       },
       afterUpdate: () => {
         viewUpdated = false
+        clearUnsaved()
         reloadView()
         list.reload()
       },
@@ -412,6 +430,7 @@ import {
   FILTERABLE_FIELDTYPES,
   commandFilterOptions,
 } from '@/utils/commandPalette'
+import { useDebounceFn } from '@vueuse/core'
 import Draggable from 'vuedraggable'
 import _ from 'lodash'
 import { importListFilters, withoutImportQuery } from '@/utils/dataImport'
@@ -475,7 +494,41 @@ const filterChip = computed(() => {
 const defaultParams = ref('')
 
 const viewUpdated = ref(false)
+const savingView = ref(false)
 const showViewModal = ref(false)
+
+function unsavedKey() {
+  try {
+    return `_unsaved_view:${route.name}:${props.doctype}:${route.query.view || 'standard'}:${route.params.viewType || 'list'}`
+  } catch (e) {
+    return `_unsaved_view:${props.doctype}`
+  }
+}
+
+function readUnsaved() {
+  try {
+    const raw = localStorage.getItem(unsavedKey())
+    return raw ? JSON.parse(raw) : null
+  } catch (e) {
+    return null
+  }
+}
+
+function saveUnsaved(state) {
+  try {
+    localStorage.setItem(unsavedKey(), JSON.stringify(state))
+  } catch (e) {
+    // Storage may be unavailable; retain the in-memory view state.
+  }
+}
+
+function clearUnsaved() {
+  try {
+    localStorage.removeItem(unsavedKey())
+  } catch (e) {
+    // Storage may be unavailable; retain the in-memory view state.
+  }
+}
 
 function getViewType() {
   let viewType = route.params.viewType || 'list'
@@ -556,6 +609,36 @@ const view = ref({
   public: false,
 })
 
+// Mobile search query
+const mobileSearchQuery = ref('')
+
+const showMobileQuickSearch = computed(() => {
+  return ['CRM Lead', 'CRM Deal'].includes(props.doctype)
+})
+
+function applyMobileSearch() {
+  try {
+    const q = (mobileSearchQuery.value || '').trim()
+    let filters = { ...(list.value?.params?.filters || {}) }
+
+    if (q) {
+      filters['first_name'] = ['LIKE', `%${q}%`]
+    } else {
+      delete filters['first_name']
+    }
+
+    updateFilter(filters)
+  } catch (e) {
+    // ignore
+  }
+}
+
+const debouncedMobileSearch = useDebounceFn(applyMobileSearch, 300)
+
+function onMobileSearch() {
+  debouncedMobileSearch()
+}
+
 // mirrors the get_data default; undefined would make "Load More" send null
 const DEFAULT_PAGE_LENGTH = 20
 
@@ -581,6 +664,37 @@ watch(updatedPageCount, (value) => {
   updatePageLength(value)
 })
 
+// Persist unsaved view params (filters, ordering, group_by, kanban settings)
+// from a single centralized watcher instead of many scattered calls.
+watch(
+  () => list.value?.params,
+  (val) => {
+    if (!val) return
+    if (viewUpdated.value) {
+      try {
+        const state = {}
+        if (val.filters !== undefined) state.filters = val.filters
+        if (val.order_by !== undefined) state.order_by = val.order_by
+        if (val.columns !== undefined) state.columns = val.columns
+        if (val.rows !== undefined) state.rows = val.rows
+        if (val.view && val.view.group_by_field !== undefined)
+          state.group_by_field = val.view.group_by_field
+        if (val.kanban_columns !== undefined)
+          state.kanban_columns = val.kanban_columns
+        if (val.kanban_fields !== undefined)
+          state.kanban_fields = val.kanban_fields
+        if (val.column_field !== undefined)
+          state.column_field = val.column_field
+        if (val.title_field !== undefined) state.title_field = val.title_field
+        saveUnsaved(state)
+      } catch (e) {
+        // Storage may be unavailable; retain the in-memory view state.
+      }
+    }
+  },
+  { deep: true },
+)
+
 function getParams() {
   let _view = getView(route.query.view, route.params.viewType, props.doctype)
   const view_name = _view?.name || ''
@@ -594,6 +708,15 @@ function getParams() {
   const title_field = _view?.title_field || ''
   const kanban_columns = _view?.kanban_columns || ''
   const kanban_fields = _view?.kanban_fields || ''
+  const normalizedPageLength = Math.max(
+    Number(props.options?.page_length ?? pageLength.value ?? 20) || 20,
+    1,
+  )
+  const normalizedPageLengthCount = Math.max(
+    Number(props.options?.page_length_count ?? pageLengthCount.value ?? 20) ||
+      20,
+    1,
+  )
 
   view.value = {
     name: view_name,
@@ -632,8 +755,8 @@ function getParams() {
     kanban_fields: kanban_fields,
     columns: columns,
     rows: rows,
-    page_length: pageLength.value,
-    page_length_count: pageLengthCount.value,
+    page_length: normalizedPageLength,
+    page_length_count: normalizedPageLengthCount,
   }
 }
 
@@ -654,7 +777,7 @@ listResource = createResource({
     route.params.viewType,
     ...pageFiltersKey,
   ],
-  auto: true,
+  auto: false,
   onSuccess(data) {
     let cv = getView(route.query.view, route.params.viewType, props.doctype)
     let params = listResource.params || getParams()
@@ -725,6 +848,17 @@ function onEnrichmentDone(data) {
 }
 
 onMounted(() => {
+  const unsaved = readUnsaved()
+  if (unsaved && typeof unsaved === 'object') {
+    const { group_by_field, ...params } = unsaved
+    Object.assign(listResource.params, params)
+    if (group_by_field !== undefined) {
+      listResource.params.view.group_by_field = group_by_field
+    }
+    Object.assign(view.value, unsaved)
+    viewUpdated.value = true
+  }
+  reload()
   $socket?.on('domain_enrichment_progress', onEnrichmentDone)
 })
 
@@ -754,7 +888,18 @@ function reload() {
     reloadQueued = true
     return
   }
-  listResource.params = getParams()
+  // Don't overwrite unsaved filter changes when refreshing.
+  // If the view has pending updates (viewUpdated), preserve the
+  // current `list.value.params` so user's filters remain in the UI.
+  // Allow forcing a full reload by passing `true` to `reload(true)`.
+  const args = Array.from(arguments)
+  const force = args[0] === true
+  if (!viewUpdated.value || force) {
+    list.value.params = getParams()
+  } else if (!list.value.params) {
+    list.value.params = getParams()
+  }
+  listResource.params = list.value.params
   listResource.reload()
 }
 
@@ -1054,14 +1199,17 @@ const quickFilterList = computed(() => {
     if (params?.filters?.[filter.fieldname]) {
       let value = params.filters[filter.fieldname]
       if (Array.isArray(value)) {
+        // Only extract the LIKE value for non-special fieldtypes.
+        // If the operator is not LIKE or the fieldtype is one of the
+        // special types, skip assigning a string value here.
         if (
-          (['Check', 'Select', 'Link', 'Date', 'Datetime'].includes(
+          ['Check', 'Select', 'Link', 'Date', 'Datetime'].includes(
             filter.fieldtype,
-          ) &&
-            value[0]?.toLowerCase() == 'like') ||
+          ) ||
           value[0]?.toLowerCase() != 'like'
-        )
+        ) {
           return
+        }
         filter['value'] = value[1]?.replace(/%/g, '')
       } else if (typeof value == 'boolean') {
         filter['value'] = value
@@ -1269,16 +1417,13 @@ function applyQuickFilter(filter, value) {
 function updateFilter(filters) {
   viewUpdated.value = true
   if (!defaultParams.value) {
+    // <-- THIS MIGHT BE NULL!
     defaultParams.value = getParams()
   }
   listResource.params = defaultParams.value
   listResource.params.filters = filters
   view.value.filters = filters
   listResource.reload()
-
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  }
 }
 
 function updateSort(order_by) {
@@ -1290,10 +1435,6 @@ function updateSort(order_by) {
   list.value.params.order_by = order_by
   view.value.order_by = order_by
   list.value.reload()
-
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  }
 }
 
 function updateGroupSummary(settings) {
@@ -1319,10 +1460,6 @@ function updateGroupBy(group_by_field) {
   list.value.params.view.group_by_field = group_by_field
   view.value.group_by_field = group_by_field
   list.value.reload()
-
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  }
 }
 
 function updateColumns(obj) {
@@ -1353,12 +1490,6 @@ function updateColumns(obj) {
     list.value.reload()
   }
   viewUpdated.value = true
-
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  } else if (!view.value.public) {
-    persistCustomView()
-  }
 }
 
 // saves read the grouping from the list params, its only copy
@@ -1407,9 +1538,6 @@ function persistKanbanColumnOrder(kanbanColumns) {
   list.value.params = defaultParams.value
   list.value.params.kanban_columns = kanbanColumns
   view.value.kanban_columns = kanbanColumns
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  }
 }
 
 function moveKanbanCard(data, fields) {
@@ -1484,12 +1612,7 @@ function updateKanbanSettings(data) {
     list.value.params.title_field = data.title_field
     view.value.title_field = data.title_field
   }
-
   list.value.reload()
-
-  if (!route.query.view) {
-    createOrUpdateStandardView()
-  }
 }
 
 function loadMoreKanban(columnName) {
@@ -1527,35 +1650,29 @@ function reloadViewAfterSave() {
   })
 }
 
-function createOrUpdateStandardView() {
-  if (route.query.view) return
-  view.value.doctype = props.doctype
-  call(
-    'crm.fcrm.doctype.crm_view_settings.crm_view_settings.create_or_update_standard_view',
-    {
-      view: { ...view.value, group_by_settings: groupBySettingsToSave() },
-    },
-  ).then(() => {
-    reloadViewAfterSave()
-    view.value = {
-      label: view.value.label,
-      type: view.value.type || 'list',
-      icon: view.value.icon,
-      name: view.value.name,
-      filters: defaultParams.value.filters,
-      order_by: defaultParams.value.order_by,
-      group_by_field: defaultParams.value.view?.group_by_field,
-      column_field: defaultParams.value.column_field,
-      title_field: defaultParams.value.title_field,
-      kanban_columns: defaultParams.value.kanban_columns,
-      kanban_fields: defaultParams.value.kanban_fields,
-      columns: defaultParams.value.columns,
-      rows: defaultParams.value.rows,
-      route_name: route.name,
-      load_default_columns: view.value.load_default_columns,
+async function createOrUpdateStandardView() {
+  if (route.query.view || savingView.value) return
+  const key = unsavedKey()
+  const snapshot = JSON.stringify(view.value)
+  const submittedView = { ...JSON.parse(snapshot), doctype: props.doctype }
+  savingView.value = true
+  try {
+    await call(
+      'crm.fcrm.doctype.crm_view_settings.crm_view_settings.create_or_update_standard_view',
+      { view: submittedView },
+    )
+    await reloadViewAfterSave()
+    if (key === unsavedKey() && snapshot === JSON.stringify(view.value)) {
+      clearUnsaved()
+      viewUpdated.value = false
     }
-    viewUpdated.value = false
-  })
+  } catch (error) {
+    toast.error(
+      error.messages?.[0] || error.message || __('Could not save view'),
+    )
+  } finally {
+    savingView.value = false
+  }
 }
 
 function updatePageLength(value, loadMore = false) {
@@ -1563,7 +1680,10 @@ function updatePageLength(value, loadMore = false) {
   if (!defaultParams.value) {
     defaultParams.value = getParams()
   }
-  list.value.params = defaultParams.value
+  // pagination/load more filters code.
+  const currentParams = list.value.params || {}
+  list.value.params = { ...defaultParams.value, ...currentParams }
+  // list.value.params = defaultParams.value
   if (loadMore) {
     list.value.params.page_length += list.value.params.page_length_count
   } else {
@@ -1776,11 +1896,14 @@ function fetchAndUpdateKanbanColumns(v) {
 }
 
 function cancelChanges() {
+  // discard persisted unsaved changes and reload
+  clearUnsaved()
   reload()
   viewUpdated.value = false
 }
 
 function saveView() {
+  if (savingView.value) return
   view.value = {
     label: view.value.label,
     type: view.value.type || 'list',
@@ -1788,7 +1911,7 @@ function saveView() {
     name: view.value.name,
     filters: defaultParams.value.filters,
     order_by: defaultParams.value.order_by,
-    group_by_field: defaultParams.value.view.group_by_field,
+    group_by_field: defaultParams.value.view?.group_by_field,
     column_field: defaultParams.value.column_field,
     title_field: defaultParams.value.title_field,
     kanban_columns: defaultParams.value.kanban_columns,
@@ -1797,8 +1920,8 @@ function saveView() {
     rows: defaultParams.value.rows,
     route_name: route.name,
     load_default_columns: view.value.load_default_columns,
-    group_by_settings: groupBySettingsToSave(),
   }
+  if (!route.query.view) return createOrUpdateStandardView()
   viewModalObj.value = view.value
   viewModalObj.value.mode = 'edit'
   showViewModal.value = true

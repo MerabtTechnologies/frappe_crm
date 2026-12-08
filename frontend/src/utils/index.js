@@ -1,5 +1,6 @@
 import TaskStatusIcon from '@/components/Icons/TaskStatusIcon.vue'
 import TaskPriorityIcon from '@/components/Icons/TaskPriorityIcon.vue'
+import ProjectTaskStatusIcon from '@/components/Icons/ProjectTaskStatusIcon.vue'
 import { usersStore } from '@/stores/users'
 import { getMeta } from '@/stores/meta'
 import { gemoji } from 'gemoji'
@@ -94,6 +95,20 @@ export function getFormat(
     return dayjs(date).format(format)
   }
   return format
+}
+
+export function toServerDatetime(date) {
+  if (!date) return null
+
+  // console.log('Input Date (raw):', date, typeof date)
+
+  const formatted = dayjs(date)
+    // .utc()
+    .format('YYYY-MM-DD HH:mm:ss')
+  // console.log('Output Date: ', formatted)
+  // DateTimePicker already gives UTC Date
+
+  return formatted
 }
 
 export function timeAgo(date) {
@@ -247,6 +262,46 @@ export function taskStatusOptions(action, data) {
   })
 }
 
+// Change for Project Task Status Options
+export function projectTaskStatusOptions(action, data) {
+  let options = ['Open', 'Working', 'Pending Review', 'Completed', 'Cancelled']
+  let statusMeta = getMeta('Smart Task')
+    .getFields()
+    ?.find((field) => field.fieldname == 'status')
+  if (statusMeta) {
+    options = statusMeta.options
+      .map((option) => option.value)
+      .filter((option) => option)
+  }
+  return options.map((status) => {
+    return {
+      icon: () => h(ProjectTaskStatusIcon, { status }),
+      label: status,
+      onClick: () => action && action(status, data),
+    }
+  })
+}
+// End Change for Project Task Status Options
+export function projectTaskPriorityOptions(action, data) {
+  let options = ['Low', 'Medium', 'High', 'Critical']
+  let priorityMeta = getMeta('Smart Task')
+    .getFields()
+    ?.find((field) => field.fieldname == 'priority')
+  if (priorityMeta) {
+    options = priorityMeta.options
+      .map((option) => option.value)
+      .filter((option) => option)
+  }
+
+  return options.map((priority) => {
+    return {
+      label: priority,
+      icon: () => h(TaskPriorityIcon, { priority }),
+      onClick: () => action && action(priority, data),
+    }
+  })
+}
+
 export function taskPriorityOptions(action, data) {
   let options = ['Low', 'Medium', 'High']
   let priorityMeta = getMeta('CRM Task')
@@ -331,6 +386,19 @@ export function startCase(str) {
   return str.charAt(0).toUpperCase() + str.slice(1)
 }
 
+export function toTitleCase(str) {
+  if (str == null) return str
+  return String(str)
+    .split(' ')
+    .map((s) => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : ''))
+    .join(' ')
+}
+
+export function toUpperCase(str) {
+  if (str == null) return str
+  return String(str).toUpperCase()
+}
+
 export function validateEmail(email) {
   let regExp =
     /^(([^<>()[\]\\.,;:\s@"]+(\.[^<>()[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z\-0-9]+\.)+[a-zA-Z]{2,}))$/
@@ -360,10 +428,19 @@ export function parseAssignees(assignees) {
 }
 
 async function getFormScript(script, obj) {
-  if (!script.includes('setupForm(')) return {}
-  let scriptFn = new Function(script + '\nreturn setupForm')()
-  let formScript = await scriptFn(withScriptToast(obj))
-  return formScript || {}
+  try {
+    let scriptFn = new Function(
+      `${script}\nreturn typeof setupForm === 'function' ? setupForm : null`,
+    )()
+    if (typeof scriptFn !== 'function') {
+      return {}
+    }
+    let formScript = await scriptFn(withScriptToast(obj))
+    return formScript || {}
+  } catch (error) {
+    console.error('Failed to evaluate form customization script', error)
+    return {}
+  }
 }
 
 function withScriptToast(obj) {
@@ -448,11 +525,16 @@ export const colors = [
 ]
 
 export function parseColor(color) {
-  let textColor = `!text-${color}-600`
-  if (color == 'black') {
+  const normalizedColor = String(color || 'gray')
+    .trim()
+    .toLowerCase()
+  const colorName = normalizedColor === 'grey' ? 'gray' : normalizedColor
+
+  let textColor = `!text-${colorName}-600`
+  if (colorName == 'black') {
     textColor = '!text-ink-gray-9'
-  } else if (['gray', 'green'].includes(color)) {
-    textColor = `!text-${color}-700`
+  } else if (['gray', 'green'].includes(colorName)) {
+    textColor = `!text-${colorName}-700`
   }
 
   return textColor

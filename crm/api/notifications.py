@@ -73,7 +73,6 @@ def get_notifications():
 				"route_name": ("Deal" if notification.reference_doctype == "CRM Deal" else "Lead"),
 			}
 		)
-
 	return _notifications
 
 

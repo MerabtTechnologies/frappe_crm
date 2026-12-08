@@ -90,6 +90,13 @@
               :icon="PhoneIcon"
               @click="triggerCall"
             />
+            <Button
+              :disabled="call_enabled"
+              v-if="merabtCallEnabled && doc.mobile_no"
+              :tooltip="__('Make a call')"
+              :icon="PhoneIcon"
+              @click="() => makeBonvoiceCall(doc.mobile_no)"
+            />
 
             <Button
               :tooltip="__('Send an Email')"
@@ -331,6 +338,38 @@
     doctype="CRM Deal"
     :document="document"
   />
+  <!-- <WonAmountModal
+    v-if="showWonAmountModal"
+    v-model="showWonAmountModal"
+    :deal="document"
+  /> -->
+  <!-- <Dialog
+  :options="{
+    title: 'Add Payments',
+    message: 'Please enter the payment details for this won deal. In product tab in Data Tab of this deal.',
+    size: 'lg',
+    icon: {
+      name: 'alert-triangle',
+      appearance: 'warning',
+    },
+    actions: [
+      {
+        label: 'OK',
+        variant: 'solid',
+        autoFocus: true,
+        onClick: () => {
+          showWonAmountModal = false;
+          router.push({
+            name: 'Deal',
+            params: { dealId: props.dealId },
+            hash: '#data'
+          });
+        },
+      },
+    ],
+  }"
+  v-model="showWonAmountModal"
+/> -->
 </template>
 <script setup>
 import DeleteLinkedDocModal from '@/components/DeleteLinkedDocModal.vue'
@@ -357,6 +396,7 @@ import LayoutHeader from '@/components/LayoutHeader.vue'
 import Activities from '@/components/Activities/Activities.vue'
 import OrganizationModal from '@/components/Modals/OrganizationModal.vue'
 import LostReasonModal from '@/components/Modals/LostReasonModal.vue'
+import WonAmountModal from '@/components/Modals/WonAmountModal.vue'
 import AssignTo from '@/components/AssignTo.vue'
 import FilesUploader from '@/components/FilesUploader/FilesUploader.vue'
 import ContactModal from '@/components/Modals/ContactModal.vue'
@@ -388,6 +428,7 @@ import { useCommandPaletteContext } from '@/composables/useCommandPalette'
 import { flattenCommandActions } from '@/utils/commandPalette'
 import { recordCommands } from '@/components/CommandPalette/recordCommands'
 import { useBroadcast } from '@/composables/useBroadcast'
+import { merabtCallEnabled } from '@/composables/settings'
 import {
   createResource,
   Dropdown,
@@ -410,6 +451,7 @@ import {
 } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useActiveTabManager } from '@/composables/useActiveTabManager'
+import QuotationIcon from '../components/Icons/QuotationIcon.vue'
 import { useUnsavedChangesWarning } from '@/composables/useUnsavedChangesWarning'
 import { useVisitedRecords } from '@/composables/useVisitedRecords'
 
@@ -444,6 +486,7 @@ const canDelete = computed(() => permissions.data?.permissions?.delete || false)
 
 const doc = computed(() => document.doc || {})
 
+const call_enabled = ref(false)
 useUnsavedChangesWarning(() => document.isDirty)
 
 watch(error, (err) => {
@@ -798,6 +841,12 @@ const tabs = computed(() => {
       iconLeft: AttachmentIcon,
     },
     {
+      name: 'Quotations',
+      value: 'quotations',
+      label: __('Quotations'),
+      iconLeft: QuotationIcon,
+    },
+    {
       name: 'WhatsApp',
       value: 'whatsapp',
       label: __('WhatsApp'),
@@ -805,9 +854,9 @@ const tabs = computed(() => {
       condition: () => whatsappEnabled.value,
     },
     {
-      name: 'Quotations',
-      value: 'quotations',
-      label: __('Quotations'),
+      name: 'ERPNext Quotations',
+      value: 'erpnext-quotations',
+      label: __('ERPNext Quotations'),
       iconLeft: FileTextIcon,
       condition: () => canViewQuotations.value,
     },
@@ -960,9 +1009,53 @@ function triggerCall() {
   makeCall(mobile_no)
 }
 
+function makeBonvoiceCall(data) {
+  call_enabled.value = true
+  call('merabt_crm.portal_api.voice_call.make_call', {
+    mobile_no: data,
+  })
+    .then((res) => {
+      // console.log('Calling: ', res?.message);
+      // console.log('Please wait for the call to be connected.', res);
+      if (res?.success_code !== 1) {
+        toast.error(__('Error: {0}', [res?.message || 'Unknown error']))
+      } else {
+        toast.success(
+          __(
+            res?.message ||
+              'Call initiated, please wait for the call to be connected.',
+          ),
+        )
+      }
+    })
+    .catch((err) => {
+      // console.log('Error making call: ', err);
+      toast.error(
+        __('Error initiating call: {0}', [err?.message || 'Unknown error']),
+      )
+    })
+    .finally(() => {
+      call_enabled.value = false
+    })
+}
+
 async function triggerStatusChange(value) {
   await triggerOnChange('status', value)
-  setLostReason()
+  if (getDealStatus(value).type === 'Lost') {
+    setLostReason()
+  } else if (getDealStatus(value).type === 'Won') {
+    //TODO: show won amount modal
+    // Removed to everything except setWonAmount() modal
+
+    setWonAmount()
+    // document.save.submit(null, {
+    //   onSuccess: () => reloadAssignees({ status: value }),
+    // })
+  } else {
+    document.save.submit(null, {
+      onSuccess: () => reloadResources({ status: value }),
+    })
+  }
 }
 
 function updateField(name, value) {
@@ -1022,12 +1115,45 @@ function setLostReason() {
   showLostReasonModal.value = true
 }
 
+const showWonAmountModal = ref(false)
+
+function setWonAmount() {
+  // console.log('Won Selected');
+
+  if (
+    getDealStatus(document.doc.status).type !== 'Won' ||
+    (document.doc.custom_paid_amount !== null &&
+      document.doc.custom_paid_amount > 0)
+  ) {
+    document.save.submit()
+    return
+  }
+
+  // reload the document to get the latest data
+  document.reload()
+  toast.error(
+    __('Please add payment entry against this deal to set the won status.'),
+  )
+}
+
 function beforeStatusChange(data) {
+  // console.log('Before Status Change: ', data);
+
   if (
     Object.hasOwn(data ?? {}, 'status') &&
     getDealStatus(data.status).type == 'Lost'
   ) {
     setLostReason()
+  } else if (
+    Object.hasOwn(data ?? {}, 'status') &&
+    getDealStatus(data.status).type == 'Won'
+  ) {
+    //TODO: show won amount modal
+    // Removed to everything except setWonAmount() modal
+    setWonAmount()
+    // document.save.submit(null, {
+    //   onSuccess: () => reloadAssignees(data),
+    // })
   } else {
     document.save.submit(null, {
       onSuccess: () => reloadResources(data),

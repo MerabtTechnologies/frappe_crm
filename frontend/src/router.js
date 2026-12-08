@@ -1,21 +1,53 @@
 import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
+import { call } from 'frappe-ui'
 import { usersStore } from '@/stores/users'
 import { sessionStore } from '@/stores/session'
 import { viewsStore } from '@/stores/views'
 import { getLandingPage, landingRoute, viewRoute } from '@/utils/landingPage'
 
-let setupChecked = false
-
-// sent with the page boot, so the redirect needs no request and nothing renders first
-function needsSetup() {
-  return Boolean(window.crm_setup_pending)
+export const listRouteDoctypes = {
+  Leads: 'CRM Lead',
+  Deals: 'CRM Deal',
+  Contacts: 'Contact',
+  Organizations: 'CRM Organization',
+  Notes: 'FCRM Note',
+  Tasks: 'CRM Task',
+  'Call Logs': 'CRM Call Log',
+  'Data Imports': 'Data Import',
+  Quotations: 'Quotation',
+  Gammas: 'Gamma Proposal',
+  Events: 'Event',
+  Projects: 'Smart Project',
+  'Project Tasks': 'Smart Task',
+  'Employee Date Requests': 'Employee Date Request',
+  'Employee Project Assignments': 'Employee Project Assignment',
+  'Smart Timesheets': 'Smart Timesheet',
+  TaskFollowUp: 'CRM Task',
+  Issues: 'Issue',
 }
 
-function getSetupRedirect(to) {
-  if (to.name === 'Setup') return needsSetup() ? null : { name: 'Home' }
-  if (setupChecked) return null
+let setupChecked = false
+export const SETUP_DONE_KEY = 'crm_setup_completed'
+
+async function needsSetup() {
+  // Client-side flag guards against re-prompting if the server persist failed.
+  if (localStorage.getItem(SETUP_DONE_KEY)) return false
+  const completed = await call('frappe.client.get_single_value', {
+    doctype: 'FCRM Settings',
+    field: 'setup_completed',
+  })
+  return !completed
+}
+
+async function getSetupRedirect(to, isAdminUser) {
+  if (to.name === 'Setup') {
+    const allowed = isAdminUser && (await needsSetup().catch(() => false))
+    return allowed ? null : { name: 'Home', query: to.query }
+  }
+  if (!isAdminUser || setupChecked) return null
   setupChecked = true
-  return needsSetup() ? { name: 'Setup' } : null
+  const required = await needsSetup().catch(() => false)
+  return required ? { name: 'Setup', query: to.query } : null
 }
 
 const routes = [
@@ -140,6 +172,142 @@ const routes = [
     name: 'Not Permitted',
     component: () => import('@/pages/NotPermitted.vue'),
   },
+  {
+    alias: '/quotations',
+    path: '/quotations/view/:viewType?',
+    name: 'Quotations',
+    component: () => import('@/pages/Quotations.vue'),
+  },
+  {
+    path: '/quotations/:quotationId',
+    name: 'Quotation',
+    component: () => import(`@/pages/${handleMobileView('Quotation')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/Gammas',
+    path: '/Gammas/view/:viewType?',
+    name: 'Gammas',
+    component: () => import('@/pages/GammaProposals.vue'),
+  },
+  {
+    path: '/Gammas/:GammaId',
+    name: 'Gamma',
+    component: () => import(`@/pages/${handleMobileView('GammaProposal')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/events',
+    path: '/events/view/:viewType?',
+    name: 'Events',
+    component: () => import('@/pages/Events.vue'),
+  },
+  {
+    path: '/events/:eventId',
+    name: 'Event',
+    component: () => import(`@/pages/${handleMobileView('Event')}.vue`),
+    props: true,
+  },
+  {
+    path: '/not-permitted-project',
+    name: 'Not Permitted Project',
+    component: () => import('@/pages/NotPermittedProject.vue'),
+  },
+  // add Additional routes
+  {
+    alias: '/projects',
+    path: '/projects/view/:viewType?',
+    name: 'Projects',
+    component: () => import('@/pages/Projects.vue'),
+  },
+  {
+    path: '/projects/:projectId',
+    name: 'Project',
+    component: () => import(`@/pages/${handleMobileView('Project')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/project-tasks',
+    path: '/project-tasks/view/:viewType?',
+    name: 'Project Tasks',
+    component: () => import('@/pages/ProjectTasks.vue'),
+  },
+  {
+    path: '/project-tasks/:taskId',
+    name: 'Project Task',
+    component: () => import(`@/pages/${handleMobileView('ProjectTask')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/employee-date-requests',
+    path: '/employee-date-requests/view/:viewType?',
+    name: 'Employee Date Requests',
+    component: () => import('@/pages/EmployeeDateRequests.vue'),
+  },
+  {
+    path: '/employee-date-requests/:requestId',
+    name: 'Employee Date Request',
+    component: () =>
+      import(`@/pages/${handleMobileView('EmployeeDateRequest')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/employee-project-assignments',
+    path: '/employee-project-assignments/view/:viewType?',
+    name: 'Employee Project Assignments',
+    component: () => import('@/pages/EmployeeProjectAssignments.vue'),
+  },
+  {
+    path: '/employee-project-assignments/:assignmentId',
+    name: 'Employee Project Assignment',
+    component: () =>
+      import(`@/pages/${handleMobileView('EmployeeProjectAssignment')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/timesheets',
+    path: '/timesheets/view/:viewType?',
+    name: 'Smart Timesheets',
+    component: () => import('@/pages/SmartTimesheets.vue'),
+  },
+  {
+    path: '/timesheets/:timesheetId',
+    name: 'Smart Timesheet',
+    component: () =>
+      import(`@/pages/${handleMobileView('SmartTimesheet')}.vue`),
+    props: true,
+  },
+  {
+    alias: '/project-dashboard',
+    path: '/project-dashboard',
+    name: 'Project Dashboard',
+    component: () => import('@/pages/DashboardProject.vue'),
+  },
+
+  // router.js
+  {
+    path: '/performance-review',
+    name: 'PerformanceReview',
+    component: () => import('@/components/DealPerfomanceSummary.vue'),
+  },
+  {
+    alias: '/task-follow-up',
+    path: '/task-follow-up/view/:viewType?',
+    name: 'TaskFollowUp',
+    component: () => import('@/pages/TaskFollowUp.vue'),
+  },
+  {
+    alias: '/task-issues',
+    path: '/task-issues/view/:viewType?',
+    name: 'Issues',
+    component: () => import('@/pages/TaskIssues.vue'),
+  },
+  {
+    path: '/task-issues/:issueId',
+    name: 'Issue',
+    component: () => import(`@/pages/TaskIssues.vue`),
+    props: true,
+  },
 ]
 
 const isMobileView = () => window.innerWidth < 768
@@ -170,16 +338,11 @@ let router = createRouter({
   routes,
 })
 
-router.beforeEach(async (to, from, next) => {
+export async function beforeNavigation(to, from, next) {
   router.previousRoute = from
 
-  const { isLoggedIn } = sessionStore()
-  const { users, isCrmUser } = usersStore()
-
-  if (isLoggedIn) {
-    const redirect = getSetupRedirect(to)
-    if (redirect) return next(redirect)
-  }
+  const { isLoggedIn, user } = sessionStore()
+  const { users, isProjectManager, isCrmUser, isAdmin } = usersStore()
 
   if (isLoggedIn && !users.fetched) {
     try {
@@ -192,13 +355,39 @@ router.beforeEach(async (to, from, next) => {
     }
   }
 
+  if (isLoggedIn && isCrmUser()) {
+    const isAdminUser = isAdmin() || user === 'Administrator'
+    const redirect = await getSetupRedirect(to, isAdminUser)
+    if (redirect) return next(redirect)
+  }
+
   if (isLoggedIn && to.name !== 'Not Permitted' && !isCrmUser()) {
     next({ name: 'Not Permitted' })
   } else if (to.name === 'Not Permitted' && isLoggedIn && isCrmUser()) {
     next({ name: 'Home' })
+  } else if (
+    isLoggedIn &&
+    [
+      'Smart Timesheet',
+      'Smart Timesheets',
+      'Project',
+      'Projects',
+      'Project Task',
+      'Project Tasks',
+      'Employee Date Request',
+      'Employee Date Requests',
+      'Employee Project Assignment',
+      'Employee Project Assignments',
+      'Project Dashboard',
+    ].includes(to.name) &&
+    !isProjectManager()
+  ) {
+    next({ name: 'Not Permitted Project' })
   } else if (to.name === 'Home' && isLoggedIn && isMobileView()) {
+    // the mobile shell has no Home page; open the user's default view instead
     next(await mobileHomeRoute())
   } else if (to.name === 'Home' && isLoggedIn && from === START_LOCATION) {
+    // first load only: honour the landing page picked in Settings, otherwise render Home
     const landing = await landingPageRoute()
     if (landing) next(landing)
     else next()
@@ -208,22 +397,13 @@ router.beforeEach(async (to, from, next) => {
     next({ name: 'Invalid Page' })
   } else if (['Deal', 'Lead'].includes(to.name) && !to.hash) {
     let storageKey = to.name === 'Deal' ? 'lastDealTab' : 'lastLeadTab'
-    const activeTab = localStorage.getItem(storageKey) || 'activity'
+    const storedTab = localStorage.getItem(storageKey) || 'activity'
+    const activeTab = /^\d+$/.test(storedTab)
+      ? 'activity'
+      : storedTab.toLowerCase().replace(/\s+/g, '-')
     const hash = '#' + activeTab
     next({ ...to, hash })
-  } else if (
-    [
-      'Leads',
-      'Deals',
-      'Contacts',
-      'Organizations',
-      'Notes',
-      'Tasks',
-      'Call Logs',
-      'Data Imports',
-    ].includes(to.name) &&
-    !to.query?.view
-  ) {
+  } else if (listRouteDoctypes[to.name] && !to.query?.view) {
     const { views, standardViews, getDefaultView } = viewsStore()
     await views.promise
 
@@ -231,18 +411,7 @@ router.beforeEach(async (to, from, next) => {
     const standardViewTypes = ['list', 'kanban', 'group_by']
 
     if (!viewType) {
-      const doctypeMap = {
-        Leads: 'CRM Lead',
-        Deals: 'CRM Deal',
-        Contacts: 'Contact',
-        Organizations: 'CRM Organization',
-        Notes: 'FCRM Note',
-        Tasks: 'CRM Task',
-        'Call Logs': 'CRM Call Log',
-        'Data Imports': 'Data Import',
-      }
-
-      const doctype = doctypeMap[to.name]
+      const doctype = listRouteDoctypes[to.name]
       let defaultViewType = 'list'
 
       let globalDefault = getDefaultView(to.name)
@@ -259,7 +428,7 @@ router.beforeEach(async (to, from, next) => {
       }
 
       for (const viewType of standardViewTypes) {
-        const standardView = standardViews.value?.[doctype + ' ' + viewType]
+        const standardView = standardViews?.[doctype + ' ' + viewType]
         if (standardView?.is_default) {
           defaultViewType = viewType
           break
@@ -275,7 +444,9 @@ router.beforeEach(async (to, from, next) => {
       const viewNameOrLabel = viewType
 
       let view = views.data?.find(
-        (v) => v.name == viewNameOrLabel || v.label === viewNameOrLabel,
+        (v) =>
+          v.dt === listRouteDoctypes[to.name] &&
+          (v.name == viewNameOrLabel || v.label === viewNameOrLabel),
       )
 
       if (view) {
@@ -297,6 +468,8 @@ router.beforeEach(async (to, from, next) => {
   } else {
     next()
   }
-})
+}
+
+router.beforeEach(beforeNavigation)
 
 export default router

@@ -37,7 +37,7 @@
         <div class="flex items-center justify-between gap-2">
           <div class="flex min-w-0 flex-col gap-1">
             <div class="truncate text-lg-medium text-ink-gray-9">
-              {{ note.title }}
+              {{ toTitleCase(note.title) }}
             </div>
             <router-link
               v-if="linkedRoute(note)"
@@ -135,7 +135,13 @@ import { useDoctypeModal } from '@/composables/doctypeModal'
 import { useNoteView } from '@/composables/noteView'
 import EmptyState from '@/components/ListViews/EmptyState.vue'
 import { usersStore } from '@/stores/users'
-import { timeAgo, formatDate, sanitizeHTML, copyToClipboard } from '@/utils'
+import {
+  timeAgo,
+  formatDate,
+  sanitizeHTML,
+  copyToClipboard,
+  toTitleCase,
+} from '@/utils'
 import { useTelemetry } from '@framework/ui/telemetry'
 import { call, Dropdown, Tooltip } from 'frappe-ui'
 import { ListFooter } from 'frappe-ui/experimental'

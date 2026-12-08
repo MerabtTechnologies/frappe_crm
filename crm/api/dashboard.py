@@ -1313,3 +1313,52 @@ def get_furthest_stages(from_date, to_date, user: str | None = None, owners: lis
 		.groupby(visit_deal)
 		.run(as_dict=True)
 	)
+
+
+def get_deal_status_change_counts(
+	from_date: str | None = None,
+	to_date: str | None = None,
+	deal_conds: str = "",
+	filters: dict | None = None,
+):
+	"""
+	Get count of each status change (to) for each deal, excluding deals with current status type 'Lost'.
+	Order results by status position.
+	Returns:
+	[
+	  {"status": "Qualification", "count": 120},
+	  {"status": "Negotiation", "count": 85},
+	  ...
+	]
+	"""
+	# Using Frappe Query Builder with multiple JOINs and table aliases
+	CRMStatusChangeLog = DocType("CRM Status Change Log")
+	CRMDeal = DocType("CRM Deal")
+	CurrentStatus = DocType("CRM Deal Status").as_("s")
+	TargetStatus = DocType("CRM Deal Status").as_("st")
+
+	query = (
+		frappe.qb.from_(CRMStatusChangeLog)
+		.join(CRMDeal)
+		.on(CRMStatusChangeLog.parent == CRMDeal.name)
+		.join(CurrentStatus)
+		.on(CRMDeal.status == CurrentStatus.name)
+		.join(TargetStatus)
+		.on(CRMStatusChangeLog.to == TargetStatus.name)
+		.select(CRMStatusChangeLog.to.as_("stage"), Count("*").as_("count"))
+		.where(
+			(CRMStatusChangeLog.to.isnotnull())
+			& (CRMStatusChangeLog.to != "")
+			& (CurrentStatus.type != "Lost")
+			& (Date(CRMDeal.creation).between(from_date, to_date))
+		)
+		.groupby(CRMStatusChangeLog.to, TargetStatus.position)
+		.orderby(TargetStatus.position)
+	)
+
+	# Handle optional user filter if deal_conds contains user condition
+	if filters and filters.get("user"):
+		query = query.where(CRMDeal.deal_owner == filters["user"])
+
+	result = query.run(as_dict=True)
+	return result or []

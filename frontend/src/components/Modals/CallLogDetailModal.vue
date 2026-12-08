@@ -112,10 +112,15 @@
                 </div>
               </div>
               <Tooltip v-else-if="field.tooltip" :text="field.tooltip">
+                <span v-if="field.label" class="mr-2 text-ink-gray-5"
+                  >{{ __(field.label) }}:</span
+                >
                 {{ field.value }}
               </Tooltip>
               <div
-                v-else-if="field.name == 'recording_url_path'"
+                v-else-if="
+                  ['recording_url', 'recording_url_path'].includes(field.name)
+                "
                 class="w-full"
               >
                 <audio
@@ -137,6 +142,9 @@
                 class="w-full cursor-pointer rounded-4 border px-2 pt-1.5 text-base text-ink-gray-7"
                 @click="() => showNote(field.value?.name)"
               >
+                <div v-if="field.label" class="mb-1 text-ink-gray-5">
+                  {{ __(field.label) }}:
+                </div>
                 <FadedScrollableDiv class="max-h-24 min-h-16 overflow-y-auto">
                   <div
                     v-if="field.value?.title"
@@ -154,6 +162,9 @@
                 class="w-full cursor-pointer rounded-4 border px-2 pt-1.5 text-base text-ink-gray-7"
                 @click="() => showTask(field.value?.name)"
               >
+                <div v-if="field.label" class="mb-1 text-ink-gray-5">
+                  {{ __(field.label) }}:
+                </div>
                 <FadedScrollableDiv class="max-h-24 min-h-16 overflow-y-auto">
                   <div
                     v-if="field.value?.title"
@@ -371,6 +382,28 @@ const detailFields = computed(() => {
       name: 'status',
       value: data.status.label,
       color: data.status.color,
+    },
+    {
+      icon: CheckCircleIcon,
+      name: 'agent_status',
+      label: 'Agent',
+      value: data.agent_status?.label ?? data.agent_status,
+      tooltip: data.agent_status?.label ?? data.agent_status,
+      color: data.agent_status?.color,
+    },
+    {
+      icon: CheckCircleIcon,
+      name: 'customer_status',
+      label: 'Customer',
+      value: data.customer_status?.label ?? data.customer_status,
+      tooltip: data.customer_status?.label ?? data.customer_status,
+      color: data.customer_status?.color,
+    },
+    {
+      icon: NoteIcon,
+      name: 'custom_remarks',
+      value: data.custom_remarks,
+      tooltip: data.custom_remarks,
     },
     {
       icon: h('span', {
