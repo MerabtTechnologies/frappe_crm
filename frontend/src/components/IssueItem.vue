@@ -1,5 +1,5 @@
 <template>
-  <div class="p-3 bg-surface rounded cursor-pointer shadow-sm" @click="onOpen">
+  <div class="p-3 bg-surface-elevation-2 border border-outline-gray-1 rounded cursor-pointer shadow-sm" @click="onOpen">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-2 min-w-0">
         <div class="truncate text-base font-medium flex-1 min-w-0">
@@ -40,7 +40,7 @@
         <TaskPriorityIcon v-if="item.priority" :priority="item.priority" />
         <div class="text-sm">{{ item.priority }}</div>
       </div>
-      <div class="flex gap-2 items-center bg-gray-200 pt-1 pb-1 px-2 rounded">
+      <div class="flex gap-2 items-center bg-surface-gray-2 pt-1 pb-1 px-2 rounded">
         <Avatar
           v-if="item.assigned_to?.full_name"
           :image="item.assigned_to.user_image"

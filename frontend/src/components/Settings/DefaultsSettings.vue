@@ -25,120 +25,138 @@
     </div>
 
     <div class="flex-1 flex flex-col overflow-y-auto">
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Currency') }}
-          </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{
-              __(
-                'Defines the default currency for all records, can be overridden at the field level',
-              )
-            }}
-          </div>
-        </div>
-        <div>
-          <Link
-            v-model="settings.doc.currency"
-            doctype="Currency"
-            class="w-24"
-          />
-        </div>
+      <div
+        v-if="!settings.doc"
+        class="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-ink-gray-5"
+      >
+        <LoadingIndicator
+          v-if="!settings.get?.error"
+          class="size-5 text-ink-gray-4"
+        />
+        <p v-else class="max-w-md text-center text-p-base">
+          {{
+            __(
+              'Unable to load System Settings. Please ask an administrator for access.',
+            )
+          }}
+        </p>
       </div>
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Currency Precision') }}
+      <template v-else>
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Currency') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{
+                __(
+                  'Defines the default currency for all records, can be overridden at the field level',
+                )
+              }}
+            </div>
           </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{ __('Number of decimal places used for all currency values') }}
-          </div>
-        </div>
-        <div>
-          <Select
-            v-model="settings.doc.currency_precision"
-            :options="getOptions('currency_precision')"
-            :placeholder="3"
-            class="!w-16"
-          />
-        </div>
-      </div>
-      <div class="h-px border-t mx-2 border-outline-elevation-2" />
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Number Format') }}
-          </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{
-              __(
-                'Controls how numbers are displayed (e.g., commas, decimal separators)',
-              )
-            }}
+          <div>
+            <Link
+              v-model="settings.doc.currency"
+              doctype="Currency"
+              class="w-24"
+            />
           </div>
         </div>
-        <div>
-          <Select
-            v-model="settings.doc.number_format"
-            :options="getOptions('number_format')"
-            class="!w-32"
-          />
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Float Precision') }}
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Currency Precision') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{ __('Number of decimal places used for all currency values') }}
+            </div>
           </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{ __('Number of decimal places for non-currency numeric fields') }}
-          </div>
-        </div>
-        <div>
-          <Select
-            v-model="settings.doc.float_precision"
-            :options="getOptions('float_precision')"
-            :placeholder="3"
-            class="!w-16"
-          />
-        </div>
-      </div>
-      <div class="h-px border-t mx-2 border-outline-elevation-2" />
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Date Format') }}
-          </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{ __('Display format for dates across the system') }}
+          <div>
+            <Select
+              v-model="settings.doc.currency_precision"
+              :options="getOptions('currency_precision')"
+              :placeholder="3"
+              class="!w-16"
+            />
           </div>
         </div>
-        <div>
-          <Select
-            v-model="settings.doc.date_format"
-            :options="getOptions('date_format')"
-            class="!w-32"
-          />
-        </div>
-      </div>
-      <div class="flex items-center justify-between gap-4 py-3 px-2">
-        <div class="flex flex-col">
-          <div class="text-p-base-medium text-ink-gray-7 truncate">
-            {{ __('Time Format') }}
+        <div class="h-px border-t mx-2 border-outline-elevation-2" />
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Number Format') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{
+                __(
+                  'Controls how numbers are displayed (e.g., commas, decimal separators)',
+                )
+              }}
+            </div>
           </div>
-          <div class="text-p-sm text-ink-gray-5">
-            {{ __('Select whether to display time with or without seconds') }}
+          <div>
+            <Select
+              v-model="settings.doc.number_format"
+              :options="getOptions('number_format')"
+              class="!w-32"
+            />
           </div>
         </div>
-        <div>
-          <Select
-            v-model="settings.doc.time_format"
-            :options="getOptions('time_format')"
-            class="!w-28"
-          />
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Float Precision') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{ __('Number of decimal places for non-currency numeric fields') }}
+            </div>
+          </div>
+          <div>
+            <Select
+              v-model="settings.doc.float_precision"
+              :options="getOptions('float_precision')"
+              :placeholder="3"
+              class="!w-16"
+            />
+          </div>
         </div>
-      </div>
+        <div class="h-px border-t mx-2 border-outline-elevation-2" />
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Date Format') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{ __('Display format for dates across the system') }}
+            </div>
+          </div>
+          <div>
+            <Select
+              v-model="settings.doc.date_format"
+              :options="getOptions('date_format')"
+              class="!w-32"
+            />
+          </div>
+        </div>
+        <div class="flex items-center justify-between gap-4 py-3 px-2">
+          <div class="flex flex-col">
+            <div class="text-p-base-medium text-ink-gray-7 truncate">
+              {{ __('Time Format') }}
+            </div>
+            <div class="text-p-sm text-ink-gray-5">
+              {{ __('Select whether to display time with or without seconds') }}
+            </div>
+          </div>
+          <div>
+            <Select
+              v-model="settings.doc.time_format"
+              :options="getOptions('time_format')"
+              class="!w-28"
+            />
+          </div>
+        </div>
+      </template>
     </div>
   </div>
 </template>
@@ -146,7 +164,7 @@
 <script setup>
 import Link from '@/components/Controls/Link.vue'
 import { getMeta } from '@/stores/meta'
-import { Select, Button, toast, createDocumentResource } from 'frappe-ui'
+import { Select, Button, toast, createDocumentResource, LoadingIndicator } from 'frappe-ui'
 import { computed } from 'vue'
 
 const { getFields } = getMeta('System Settings')
@@ -157,6 +175,7 @@ const settings = createDocumentResource({
 })
 
 const isDirty = computed(() => {
+  if (!settings.doc || !settings.originalDoc) return false
   return JSON.stringify(settings.doc) !== JSON.stringify(settings.originalDoc)
 })
 

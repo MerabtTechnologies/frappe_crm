@@ -28,18 +28,18 @@
     v-model:updatedPageCount="updatedPageCount"
     doctype="Issue"
   />
-  <div class="mt-4 p-2 bg-gray-50">
+  <div class="mt-4 p-2 bg-surface-base">
     <!-- Filters and Create are provided by ViewControls -->
 
     <!-- 3-column layout: Today / Overdue / Upcoming -->
     <div class="overflow-x-auto">
       <div class="flex gap-4 md:grid md:grid-cols-3">
         <div
-          class="bg-white rounded shadow-sm p-3"
+          class="bg-surface-elevation-1 border border-outline-gray-2 rounded shadow-sm p-3"
           style="min-width: 260px; flex: 0 0 260px"
         >
           <div
-            class="mb-2 px-2 border-solid border-b border-gray-300 justify-between flex"
+            class="mb-2 px-2 border-solid border-b border-outline-gray-3 justify-between flex"
           >
             <div class="font-semibold mb-2 text-center">{{ __('Today') }}</div>
             <div class="font-semibold mb-2 text-center">
@@ -59,11 +59,11 @@
         </div>
 
         <div
-          class="bg-white rounded shadow-sm p-3"
+          class="bg-surface-elevation-1 border border-outline-gray-2 rounded shadow-sm p-3"
           style="min-width: 260px; flex: 0 0 260px"
         >
           <div
-            class="mb-2 px-2 border-solid border-b border-gray-300 justify-between flex"
+            class="mb-2 px-2 border-solid border-b border-outline-gray-3 justify-between flex"
           >
             <div class="font-semibold mb-2 text-center">
               {{ __('Overdue') }}
@@ -85,11 +85,11 @@
         </div>
 
         <div
-          class="bg-white rounded shadow-sm p-3"
+          class="bg-surface-elevation-1 border border-outline-gray-2 rounded shadow-sm p-3"
           style="min-width: 260px; flex: 0 0 260px"
         >
           <div
-            class="mb-2 px-2 border-solid border-b border-gray-300 justify-between flex"
+            class="mb-2 px-2 border-solid border-b border-outline-gray-3 justify-between flex"
           >
             <div class="font-semibold mb-2 text-center">
               {{ __('Completed/Closed') }}
