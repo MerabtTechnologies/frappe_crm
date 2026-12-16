@@ -157,7 +157,10 @@ class MergeCompatibilityTest(unittest.TestCase):
 		self.assertEqual(result[5], [{"name": "quotation"}])
 		self.core.get_deal_activities.assert_called_once_with("deal")
 		self.frappe.get_list.assert_called_once_with(
-			"Quotation", filters={"crm_deal": "deal"}, fields=["*"], limit_page_length=0
+			"Quotation",
+			filters={"quotation_to": "CRM Deal", "party_name": "deal"},
+			fields=["*"],
+			limit_page_length=0,
 		)
 
 	def test_deal_permission_failure_does_not_fetch_quotations(self):
