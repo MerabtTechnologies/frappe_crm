@@ -104,6 +104,7 @@ website_route_rules = [
 before_install = "crm.install.before_install"
 after_install = [
 	"crm.install.after_install",
+	"crm.api.connector.ensure_gateway_client",
 	"frappe.search.sqlite_search.build_index_in_background",
 ]
 
@@ -119,7 +120,7 @@ before_uninstall = "crm.uninstall.before_uninstall"
 # Name of the app being installed is passed as an argument
 
 # before_app_install = "crm.utils.before_app_install"
-# after_app_install = "crm.utils.after_app_install"
+after_app_install = "crm.install.after_app_install"
 
 # Integration Cleanup
 # -------------------
@@ -153,6 +154,7 @@ has_permission = {
 	"CRM Notification": "crm.fcrm.doctype.crm_notification.crm_notification.has_permission",
 	"CRM Enrichment Run": "crm.domain_enrichment.doctype.crm_enrichment_run.crm_enrichment_run.has_permission",
 	"Data Import": "crm.permissions.data_import.has_permission",
+	"CRM View Settings": "crm.permissions.view_settings.has_permission",
 }
 
 # Automation Engine
@@ -346,6 +348,7 @@ scheduler_events = {
 	"hourly": [
 		"crm.automation.events.emit_overdue_tasks",
 		"crm.api.digest.send_morning_digests",
+		"crm.integrations.trial_feedback.retry_pending_feedback",
 	],
 	"daily": [
 		"crm.fcrm.doctype.crm_invitation.crm_invitation.expire_invitations",
@@ -438,6 +441,7 @@ setup_wizard_auto_complete = True
 
 after_migrate = [
 	"crm.fcrm.doctype.fcrm_settings.fcrm_settings.after_migrate",
+	"crm.api.connector.ensure_gateway_client",
 	"crm.api.whatsapp.add_roles",
 	"crm.install.add_default_scripts",
 	"crm.install.add_web_form_custom_fields",

@@ -1,7 +1,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDebounceFn, useStorage } from '@vueuse/core'
-import { parseActivityHash } from '@/utils/activityHash'
+import { parseActivityHash, withHash } from '@/utils/activityHash'
 
 export function normalizeTabPreference(value, tabs) {
   const direct = tabs.find((tab) => tab.value === value)
@@ -44,7 +44,7 @@ export function useActiveTabManager(tabs, storageKey, legacyStorageKey) {
 
   function setActiveTabInUrl(tabName) {
     if (getActiveTabFromUrl() === tabName) return
-    router.push({ ...route, hash: '#' + tabName })
+    router.push(withHash(route, '#' + tabName))
   }
 
   function getActiveTabFromUrl() {

@@ -236,6 +236,8 @@ const show = defineModel({ type: Boolean })
 
 const callLog = defineModel('callLog', { type: Object })
 
+const emit = defineEmits(['afterUpdate'])
+
 const { completeStep } = useCrmOnboarding()
 const { capture } = useTelemetry()
 const { showModal } = useDoctypeModal()
@@ -464,6 +466,7 @@ function openCallLogModal() {
     callbacks: {
       afterUpdate: () => {
         callLog.value.reload()
+        emit('afterUpdate')
         capture('call_log_updated')
       },
     },

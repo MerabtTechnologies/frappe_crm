@@ -33,6 +33,7 @@ import { useRoute, useRouter } from 'vue-router'
 import ProjectTaskModal from '@/components/Modals/ProjectTaskModal.vue'
 import GammaModal from '@/components/Modals/GammaModal.vue'
 import QuotationModal from '@/components/Modals/QuotationModal.vue'
+import { withHash } from '@/utils/activityHash'
 
 const props = defineProps({
   doctype: { type: String, default: '' },
@@ -244,7 +245,7 @@ function redirect(tabName) {
   if (props.doc?.name) {
     let hash = '#' + tabName
     if (route.hash != hash) {
-      router.push({ ...route, hash })
+      router.push(withHash(route, hash))
     }
   }
 }
