@@ -1,5 +1,5 @@
 <template>
-  <div class="p-3 bg-surface rounded cursor-pointer shadow-sm" @click="onOpen">
+  <div class="p-3 bg-surface-elevation-2 border border-outline-gray-1 rounded cursor-pointer shadow-sm" @click="onOpen">
     <div class="flex items-center justify-between">
       <div class="flex items-center gap-2 min-w-0">
         <TaskStatusIcon v-if="item.status" :status="item.status" />
@@ -45,7 +45,7 @@
       </div>
       <div
         v-if="item.tickets"
-        class="flex gap-2 items-center bg-gray-200 pt-1 pb-1 px-2 rounded"
+        class="flex gap-2 items-center bg-surface-gray-2 pt-1 pb-1 px-2 rounded"
       >
         <div class="text-sm">{{ item.tickets }} Tickets</div>
       </div>

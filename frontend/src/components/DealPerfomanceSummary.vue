@@ -4,29 +4,29 @@
     <div class="mb-6">
       <div class="flex items-center gap-3 mb-2">
         <!-- Chart Icon -->
-        <div class="h-10 w-10 rounded-lg bg-gradient-to-r from-blue-100 to-blue-200 border border-blue-200 flex items-center justify-center">
-          <svg class="w-6 h-6 text-blue-600" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
+        <div class="h-10 w-10 rounded-lg bg-surface-blue-2 border border-outline-blue-2 flex items-center justify-center">
+          <svg class="w-6 h-6 text-ink-blue-6" fill="currentColor" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
             <path d="M2 11a1 1 0 011-1h2a1 1 0 011 1v5a1 1 0 01-1 1H3a1 1 0 01-1-1v-5zM8 7a1 1 0 011-1h2a1 1 0 011 1v9a1 1 0 01-1 1H9a1 1 0 01-1-1V7zM14 4a1 1 0 011-1h2a1 1 0 011 1v12a1 1 0 01-1 1h-2a1 1 0 01-1-1V4z"></path>
           </svg>
         </div>
         <div>
-          <h1 class="text-2xl font-bold text-gray-800">Sales Performance</h1>
-          <p class="text-gray-600">Actual deal and lead data from CRM</p>
+          <h1 class="text-2xl font-bold text-ink-gray-8">Sales Performance</h1>
+          <p class="text-ink-gray-6">Actual deal and lead data from CRM</p>
         </div>
       </div>
 
         <!-- Targets vs Achieved Chart -->
-        <div class="bg-white rounded-lg border p-4 mb-6 shadow-sm">
+        <div class="bg-surface-elevation-1 rounded-lg border p-4 mb-6 shadow-sm">
                   <div class="flex items-center justify-between mb-3">
                     <div>
-                      <h3 class="text-lg font-semibold text-gray-800">Targets vs Achieved</h3>
-                      <p class="text-sm text-gray-600">Monthly target vs achieved for the sales person</p>
+                      <h3 class="text-lg font-semibold text-ink-gray-8">Targets vs Achieved</h3>
+                      <p class="text-sm text-ink-gray-6">Monthly target vs achieved for the sales person</p>
                     </div>
                     <div class="flex items-center gap-3">
                                     <div v-if="isManager()" class="">
                                       <select
                                         v-model="selectedUser"
-                                        class="w-56 px-3 py-1.5 border border-gray-200 rounded-md shadow-sm text-sm bg-white"
+                                        class="w-56 px-3 py-1.5 border border-outline-gray-2 rounded-md shadow-sm text-sm bg-surface-elevation-1 dark:[color-scheme:dark]"
                                       >
                                         <option v-for="u in crmUsers" :key="u.name" :value="u.email || u.name">
                                           {{ u.full_name || u.name }}
@@ -34,108 +34,108 @@
                                       </select>
                                     </div>
                                     
-                                    <div class="text-sm text-gray-600">
-                                      <button @click="applyFilters" class="px-3 py-1.5 bg-blue-600 text-white rounded-md shadow-sm hover:bg-blue-700 transition">Refresh</button>
+                                    <div class="text-sm text-ink-gray-6">
+                                      <button @click="applyFilters" class="px-3 py-1.5 bg-surface-blue-6 text-ink-base rounded-md shadow-sm hover:bg-surface-blue-7 transition">Refresh</button>
                                     </div>
                                   </div>
                   </div>
               <!-- Cumulative numbers (current user) -->
               <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-                <div class="p-4 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-                  <div class="text-sm text-gray-500">Cumulative Target</div>
-                  <div class="text-2xl font-bold text-gray-800 mt-2">{{ formatCurrency(currentCumulative.target) }}</div>
+                <div class="p-4 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+                  <div class="text-sm text-ink-gray-5">Cumulative Target</div>
+                  <div class="text-2xl font-bold text-ink-gray-8 mt-2">{{ formatCurrency(currentCumulative.target) }}</div>
                 </div>
-                <div class="p-4 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-                  <div class="text-sm text-gray-500">Cumulative Achieved</div>
-                  <div class="text-2xl font-bold text-gray-800 mt-2">{{ formatCurrency(currentCumulative.achieved) }}</div>
-                  <div class="text-xs text-gray-500 mt-1">Completion: <span class="font-semibold text-gray-800">{{ (currentCumulative.completion || 0).toFixed(2) }}%</span></div>
+                <div class="p-4 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+                  <div class="text-sm text-ink-gray-5">Cumulative Achieved</div>
+                  <div class="text-2xl font-bold text-ink-gray-8 mt-2">{{ formatCurrency(currentCumulative.achieved) }}</div>
+                  <div class="text-xs text-ink-gray-5 mt-1">Completion: <span class="font-semibold text-ink-gray-8">{{ (currentCumulative.completion || 0).toFixed(2) }}%</span></div>
                 </div>
-                <div class="p-4 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-                  <div class="text-sm text-gray-500">Cumulative Variance</div>
-                  <div class="text-2xl mt-2" :class="currentCumulative.variance >= 0 ? 'text-green-600 font-bold' : 'text-red-600 font-bold'">{{ formatCurrency(currentCumulative.variance) }}</div>
+                <div class="p-4 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+                  <div class="text-sm text-ink-gray-5">Cumulative Variance</div>
+                  <div class="text-2xl mt-2" :class="currentCumulative.variance >= 0 ? 'text-ink-green-6 font-bold' : 'text-ink-red-6 font-bold'">{{ formatCurrency(currentCumulative.variance) }}</div>
                 </div>
               </div>
 
               <div class="relative w-full h-96 md:h-[420px]">
                 <div ref="chartRef" class="w-full h-full"></div>
-                <div v-if="!chartHasData" class="absolute inset-0 flex items-center justify-center bg-white/60 text-gray-500 font-medium chart-overlay">No data found</div>
+                <div v-if="!chartHasData" class="absolute inset-0 flex items-center justify-center bg-surface-base/70 text-ink-gray-5 font-medium chart-overlay">No data found</div>
               </div>
         </div>
           <!-- Sales Persons Comparison Chart -->
-          <div v-if="isManager()" class="bg-white rounded-lg border p-4 mb-6 shadow-sm">
+          <div v-if="isManager()" class="bg-surface-elevation-1 rounded-lg border p-4 mb-6 shadow-sm">
             <div class="flex items-center justify-between mb-3">
               <div>
-                <h3 class="text-lg font-semibold text-gray-800">Salesperson Comparison</h3>
-                <p class="text-sm text-gray-600">Targets vs Achieved across sales persons</p>
+                <h3 class="text-lg font-semibold text-ink-gray-8">Salesperson Comparison</h3>
+                <p class="text-sm text-ink-gray-6">Targets vs Achieved across sales persons</p>
               </div>
               <div class="flex items-center gap-3">
-                <select v-model="selectedYear" class="px-3 py-1.5 border border-gray-200 rounded-md text-sm select-fit bg-white shadow-sm">
+                <select v-model="selectedYear" class="px-3 py-1.5 border border-outline-gray-2 rounded-md text-sm select-fit bg-surface-elevation-1 shadow-sm dark:[color-scheme:dark]">
                   <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
                 </select>
-                <select v-model="selectedMonth" class="px-3 py-1.5 border border-gray-200 rounded-md text-sm select-fit bg-white shadow-sm">
+                <select v-model="selectedMonth" class="px-3 py-1.5 border border-outline-gray-2 rounded-md text-sm select-fit bg-surface-elevation-1 shadow-sm dark:[color-scheme:dark]">
                   <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
                 </select>
-                <button @click="applyFilters" class="px-3 py-1.5 bg-blue-600 text-white rounded-md shadow-sm hover:bg-blue-700 transition">Refresh</button>
+                <button @click="applyFilters" class="px-3 py-1.5 bg-surface-blue-6 text-ink-base rounded-md shadow-sm hover:bg-surface-blue-7 transition">Refresh</button>
               </div>
             </div>
             <div class="relative w-full h-96 md:h-[420px]">
               <div ref="allSalesChartRef" class="w-full h-full"></div>
-              <div v-if="!allSalesHasData" class="absolute inset-0 flex items-center justify-center bg-white/60 text-gray-500 font-medium chart-overlay">No data found</div>
+              <div v-if="!allSalesHasData" class="absolute inset-0 flex items-center justify-center bg-surface-base/70 text-ink-gray-5 font-medium chart-overlay">No data found</div>
             </div>
           </div>
     </div>
   <!-- Daily Payments Chart -->
-  <div class="bg-white rounded-lg border p-4 mb-6 shadow-sm">
+  <div class="bg-surface-elevation-1 rounded-lg border p-4 mb-6 shadow-sm">
     <div class="flex items-center justify-between mb-3">
       <div>
-        <h3 class="text-lg font-semibold text-gray-800">Daily Payments</h3>
-        <p class="text-sm text-gray-600">Daily payments for selected month and sales person</p>
+        <h3 class="text-lg font-semibold text-ink-gray-8">Daily Payments</h3>
+        <p class="text-sm text-ink-gray-6">Daily payments for selected month and sales person</p>
       </div>
       <div class="flex items-center gap-3">
-        <select v-model="selectedYear" class="px-3 py-1.5 border border-gray-200 rounded-md text-sm select-fit bg-white shadow-sm">
+        <select v-model="selectedYear" class="px-3 py-1.5 border border-outline-gray-2 rounded-md text-sm select-fit bg-surface-elevation-1 shadow-sm dark:[color-scheme:dark]">
           <option v-for="y in yearOptions" :key="y" :value="y">{{ y }}</option>
         </select>
-        <select v-model="selectedMonth" class="px-3 py-1.5 border border-gray-200 rounded-md text-sm select-fit bg-white shadow-sm">
+        <select v-model="selectedMonth" class="px-3 py-1.5 border border-outline-gray-2 rounded-md text-sm select-fit bg-surface-elevation-1 shadow-sm dark:[color-scheme:dark]">
           <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
         </select>
         <div v-if="isManager()" class="">
           <select
             v-model="selectedUser"
-            class="w-56 px-3 py-1.5 border border-gray-200 rounded-md shadow-sm text-sm bg-white"
+            class="w-56 px-3 py-1.5 border border-outline-gray-2 rounded-md shadow-sm text-sm bg-surface-elevation-1 dark:[color-scheme:dark]"
           >
             <option v-for="u in crmUsers" :key="u.name" :value="u.email || u.name">
               {{ u.full_name || u.name }}
             </option>
           </select>
         </div>
-        <button @click="applyFilters" class="px-3 py-1.5 bg-blue-600 text-white rounded-md shadow-sm hover:bg-blue-700 transition">Refresh</button>
+        <button @click="applyFilters" class="px-3 py-1.5 bg-surface-blue-6 text-ink-base rounded-md shadow-sm hover:bg-surface-blue-7 transition">Refresh</button>
       </div>
     </div>
       <!-- summary cards for monthly totals -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
-        <div class="p-3 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-          <div class="text-sm text-gray-500">Monthly Target</div>
-          <div class="text-xl font-bold text-gray-800 mt-2">{{ formatChartValue(dailyPaymentsTotals.monthly_target || 0) }}</div>
+        <div class="p-3 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+          <div class="text-sm text-ink-gray-5">Monthly Target</div>
+          <div class="text-xl font-bold text-ink-gray-8 mt-2">{{ formatChartValue(dailyPaymentsTotals.monthly_target || 0) }}</div>
         </div>
-        <div class="p-3 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-          <div class="text-sm text-gray-500">Monthly Achieved</div>
-          <div class="text-xl font-bold text-gray-800 mt-2">{{ formatChartValue(dailyPaymentsTotals.total_amount || 0) }}</div>
-          <div class="text-xs text-gray-500 mt-1">Qty: <span class="font-semibold text-gray-800">{{ Number(dailyPaymentsTotals.total_qty || 0) }}</span></div>
+        <div class="p-3 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+          <div class="text-sm text-ink-gray-5">Monthly Achieved</div>
+          <div class="text-xl font-bold text-ink-gray-8 mt-2">{{ formatChartValue(dailyPaymentsTotals.total_amount || 0) }}</div>
+          <div class="text-xs text-ink-gray-5 mt-1">Qty: <span class="font-semibold text-ink-gray-8">{{ Number(dailyPaymentsTotals.total_qty || 0) }}</span></div>
         </div>
-        <div class="p-3 bg-white rounded-xl shadow-md border border-gray-100 flex flex-col">
-          <div class="text-sm text-gray-500">Variance</div>
-          <div class="text-xl font-bold mt-2" :class="( (dailyPaymentsTotals.total_amount || 0) - (dailyPaymentsTotals.monthly_target || 0) ) >= 0 ? 'text-green-600' : 'text-red-600'">{{ formatChartValue((dailyPaymentsTotals.total_amount || 0) - (dailyPaymentsTotals.monthly_target || 0)) }}</div>
-          <div class="text-xs text-gray-500 mt-1">Completion: <span class="font-semibold text-gray-800">{{ ((dailyPaymentsTotals.total_amount || 0) && (dailyPaymentsTotals.monthly_target || 0)) ? ((dailyPaymentsTotals.total_amount/dailyPaymentsTotals.monthly_target)*100).toFixed(2) : '0.00' }}%</span></div>
+        <div class="p-3 bg-surface-elevation-1 rounded-xl shadow-md border border-outline-gray-1 flex flex-col">
+          <div class="text-sm text-ink-gray-5">Variance</div>
+          <div class="text-xl font-bold mt-2" :class="( (dailyPaymentsTotals.total_amount || 0) - (dailyPaymentsTotals.monthly_target || 0) ) >= 0 ? 'text-ink-green-6' : 'text-ink-red-6'">{{ formatChartValue((dailyPaymentsTotals.total_amount || 0) - (dailyPaymentsTotals.monthly_target || 0)) }}</div>
+          <div class="text-xs text-ink-gray-5 mt-1">Completion: <span class="font-semibold text-ink-gray-8">{{ ((dailyPaymentsTotals.total_amount || 0) && (dailyPaymentsTotals.monthly_target || 0)) ? ((dailyPaymentsTotals.total_amount/dailyPaymentsTotals.monthly_target)*100).toFixed(2) : '0.00' }}%</span></div>
         </div>
       </div>
 
       <div class="relative w-full h-72 md:h-96">
         <div ref="dailyPaymentsChartRef" class="w-full h-full"></div>
-        <div v-if="!dailyPaymentsHasData" class="absolute inset-0 flex items-center justify-center bg-white/60 text-gray-500 font-medium chart-overlay">No data found</div>
+        <div v-if="!dailyPaymentsHasData" class="absolute inset-0 flex items-center justify-center bg-surface-base/70 text-ink-gray-5 font-medium chart-overlay">No data found</div>
       </div>
   </div>
 
-  <div v-if="false" class="bg-gray-100 p-4 rounded mb-4">
+  <div v-if="false" class="bg-surface-gray-2 p-4 rounded mb-4">
     <h3 class="font-bold mb-2">Debug Info</h3>
     <div class="text-sm">
       <p>Owners: {{ uniqueOwners.length }}</p>
@@ -147,41 +147,41 @@
   </div>
   
     <!-- Date Filters -->
-    <div class="bg-white rounded-lg border p-4 mb-6">
+    <div class="bg-surface-elevation-1 rounded-lg border p-4 mb-6">
       <!-- Quick Date Range Buttons -->
       <div class="flex flex-wrap gap-2 mb-4">
         <button
           @click="setDateRange('7days')"
           class="px-3 py-1.5 text-sm rounded-md border transition-colors"
-          :class="dateRange === '7days' ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'"
+          :class="dateRange === '7days' ? 'bg-surface-blue-2 text-ink-blue-7 border-outline-blue-3' : 'bg-surface-gray-1 text-ink-gray-7 border-outline-gray-3 hover:bg-surface-gray-2'"
         >
           Last 7 Days
         </button>
         <button
           @click="setDateRange('30days')"
           class="px-3 py-1.5 text-sm rounded-md border transition-colors"
-          :class="dateRange === '30days' ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'"
+          :class="dateRange === '30days' ? 'bg-surface-blue-2 text-ink-blue-7 border-outline-blue-3' : 'bg-surface-gray-1 text-ink-gray-7 border-outline-gray-3 hover:bg-surface-gray-2'"
         >
           Last 30 Days
         </button>
         <button
           @click="setDateRange('60days')"
           class="px-3 py-1.5 text-sm rounded-md border transition-colors"
-          :class="dateRange === '60days' ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'"
+          :class="dateRange === '60days' ? 'bg-surface-blue-2 text-ink-blue-7 border-outline-blue-3' : 'bg-surface-gray-1 text-ink-gray-7 border-outline-gray-3 hover:bg-surface-gray-2'"
         >
           Last 60 Days
         </button>
         <button
           @click="setDateRange('90days')"
           class="px-3 py-1.5 text-sm rounded-md border transition-colors"
-          :class="dateRange === '90days' ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'"
+          :class="dateRange === '90days' ? 'bg-surface-blue-2 text-ink-blue-7 border-outline-blue-3' : 'bg-surface-gray-1 text-ink-gray-7 border-outline-gray-3 hover:bg-surface-gray-2'"
         >
           Last 90 Days
         </button>
         <button
           @click="setDateRange('custom')"
           class="px-3 py-1.5 text-sm rounded-md border transition-colors"
-          :class="dateRange === 'custom' ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-50 text-gray-700 border-gray-300 hover:bg-gray-100'"
+          :class="dateRange === 'custom' ? 'bg-surface-blue-2 text-ink-blue-7 border-outline-blue-3' : 'bg-surface-gray-1 text-ink-gray-7 border-outline-gray-3 hover:bg-surface-gray-2'"
         >
           Custom Range
         </button>
@@ -189,7 +189,7 @@
         <div v-if="isManager()" class="">
           <select
             v-model="selectedPerformanceUser"
-            class="w-40 px-3 py-1.5 border border-gray-200 rounded-md shadow-sm text-sm bg-white"
+            class="w-40 px-3 py-1.5 border border-outline-gray-2 rounded-md shadow-sm text-sm bg-surface-elevation-1 dark:[color-scheme:dark]"
           >
             <option :value="null">All Users</option>
             <option v-for="u in crmUsers" :key="u.name + '_perf'" :value="u.email || u.name">
@@ -201,7 +201,7 @@
  <!-- 🔴 This dropdown is already in your template, make sure it has the v-model -->
 <select
   v-model="selectedPerformanceType"
-  class="w-40 px-3 py-1.5 border border-gray-200 rounded-md shadow-sm text-sm bg-white ml-2"
+  class="w-40 px-3 py-1.5 border border-outline-gray-2 rounded-md shadow-sm text-sm bg-surface-elevation-1 ml-2 dark:[color-scheme:dark]"
 >
   <!-- default filter is last updated -->
   <option value="last_updated">Last Updated</option>
@@ -216,27 +216,27 @@
       <!-- Date Inputs (only visible when custom range is selected) -->
       <div v-if="dateRange === 'custom'" class="flex flex-col md:flex-row md:items-end gap-4">
         <div class="flex-1">
-          <label class="block text-sm font-medium text-gray-700 mb-1">From Date</label>
+          <label class="block text-sm font-medium text-ink-gray-7 mb-1">From Date</label>
           <input
             type="date"
             v-model="fromDate"
-            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+            class="w-full px-3 py-2 border border-outline-gray-3 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-outline-blue-5 focus:border-outline-blue-5 transition-colors dark:[color-scheme:dark]"
           />
         </div>
         
         <div class="flex-1">
-          <label class="block text-sm font-medium text-gray-700 mb-1">To Date</label>
+          <label class="block text-sm font-medium text-ink-gray-7 mb-1">To Date</label>
           <input
             type="date"
             v-model="toDate"
-            class="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-colors"
+            class="w-full px-3 py-2 border border-outline-gray-3 rounded-md shadow-sm focus:outline-none focus:ring-2 focus:ring-outline-blue-5 focus:border-outline-blue-5 transition-colors dark:[color-scheme:dark]"
           />
         </div>
         
         <div class="flex gap-2">
           <button
             @click="resetFilters"
-            class="px-4 py-2 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300 focus:outline-none focus:ring-2 focus:ring-gray-500 focus:ring-offset-2 transition-colors"
+            class="px-4 py-2 bg-surface-gray-2 text-ink-gray-7 rounded-md hover:bg-surface-gray-3 focus:outline-none focus:ring-2 focus:ring-outline-gray-5 transition-colors"
           >
             Reset
           </button>
@@ -244,27 +244,27 @@
       </div>
       
 <!-- Active filters display -->
-<div v-if="hasActiveFilters" class="mt-4 pt-4 border-t border-gray-200">
+<div v-if="hasActiveFilters" class="mt-4 pt-4 border-t border-outline-gray-2">
   <div class="flex flex-wrap items-center gap-2 text-sm">
     <!-- Date range -->
-    <span class="text-gray-600">Showing data from</span>
-    <span class="font-semibold text-gray-800">{{ formatDateDisplay(fromDate) }}</span>
-    <span class="text-gray-400">→</span>
-    <span class="font-semibold text-gray-800">{{ formatDateDisplay(toDate) }}</span>
+    <span class="text-ink-gray-6">Showing data from</span>
+    <span class="font-semibold text-ink-gray-8">{{ formatDateDisplay(fromDate) }}</span>
+    <span class="text-ink-gray-4">→</span>
+    <span class="font-semibold text-ink-gray-8">{{ formatDateDisplay(toDate) }}</span>
     
     <!-- Date range label badge -->
-    <span v-if="dateRange !== 'custom'" class="px-2.5 py-0.5 bg-blue-50 text-blue-700 text-xs font-medium rounded-full border border-blue-200">
+    <span v-if="dateRange !== 'custom'" class="px-2.5 py-0.5 bg-surface-blue-1 text-ink-blue-7 text-xs font-medium rounded-full border border-outline-blue-2">
       {{ getDateRangeLabel() }}
     </span>
     
     <!-- Separator dot -->
-    <span class="text-gray-300">•</span>
+    <span class="text-ink-gray-3">•</span>
     
     <!-- Filter type badge -->
     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium"
       :class="selectedPerformanceType === 'last_updated' 
-        ? 'bg-amber-50 text-amber-700 border border-amber-200' 
-        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'"
+        ? 'bg-surface-amber-1 text-ink-amber-7 border border-outline-amber-2' 
+        : 'bg-surface-green-1 text-ink-green-7 border border-outline-green-2'"
     >
       <!-- Icon based on filter type -->
       <svg v-if="selectedPerformanceType === 'last_updated'" class="w-3 h-3" fill="currentColor" viewBox="0 0 20 20">
@@ -282,20 +282,20 @@
 
     <!-- Loading -->
     <div v-if="loading" class="text-center py-10">
-      <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600 mx-auto"></div>
-      <p class="mt-3 text-gray-600">Loading CRM data...</p>
+      <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-outline-blue-6 mx-auto"></div>
+      <p class="mt-3 text-ink-gray-6">Loading CRM data...</p>
     </div>
 
     <!-- Error -->
-    <div v-else-if="error" class="bg-red-50 border border-red-200 rounded-lg p-6 text-center max-w-2xl mx-auto">
-      <div class="text-red-600 font-medium mb-2 flex items-center justify-center gap-2">
+    <div v-else-if="error" class="bg-surface-red-1 border border-outline-red-2 rounded-lg p-6 text-center max-w-2xl mx-auto">
+      <div class="text-ink-red-6 font-medium mb-2 flex items-center justify-center gap-2">
         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20 20">
           <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
         </svg>
         Error Loading Data
       </div>
-      <p class="text-red-500 mb-4">{{ error }}</p>
-      <button @click="applyFilters" class="px-4 py-2 bg-red-600 text-white rounded hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-500 focus:ring-offset-2 transition-colors">
+      <p class="text-ink-red-5 mb-4">{{ error }}</p>
+      <button @click="applyFilters" class="px-4 py-2 bg-surface-red-7 text-ink-base rounded hover:bg-surface-red-8 focus:outline-none focus:ring-2 focus:ring-outline-red-5 transition-colors">
         Try Again
       </button>
     </div>
@@ -306,64 +306,64 @@
       <div class="mb-6">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
           <!-- Deal Summary -->
-          <div class="bg-white p-4 rounded-xl border shadow-md hover:shadow-lg transition">
-            <div class="text-sm text-gray-500 flex items-center gap-2">
-              <svg class="w-4 h-4 text-blue-500" fill="currentColor" viewBox="0 0 20 20">
+          <div class="bg-surface-elevation-1 p-4 rounded-xl border shadow-md hover:shadow-lg transition">
+            <div class="text-sm text-ink-gray-5 flex items-center gap-2">
+              <svg class="w-4 h-4 text-ink-blue-5" fill="currentColor" viewBox="0 0 20 20">
                 <path fill-rule="evenodd" d="M4 4a2 2 0 00-2 2v4a2 2 0 002 2h12a2 2 0 002-2V6a2 2 0 00-2-2H4z" clip-rule="evenodd" />
               </svg>
               Total Deals
             </div>
-            <div class="text-2xl font-bold text-gray-800 mt-1">
+            <div class="text-2xl font-bold text-ink-gray-8 mt-1">
               {{ dealSummary.total_deals || 0 }}
             </div>
-            <div class="text-xs text-gray-500 mt-1">Sum of all deal counts</div>
+            <div class="text-xs text-ink-gray-5 mt-1">Sum of all deal counts</div>
           </div>
           
-          <div class="bg-white p-4 rounded-xl border shadow-md hover:shadow-lg transition">
-            <div class="text-sm text-gray-500 flex items-center gap-2">
-              <svg class="w-4 h-4 text-green-500" fill="currentColor" viewBox="0 0 20 20">
+          <div class="bg-surface-elevation-1 p-4 rounded-xl border shadow-md hover:shadow-lg transition">
+            <div class="text-sm text-ink-gray-5 flex items-center gap-2">
+              <svg class="w-4 h-4 text-ink-green-5" fill="currentColor" viewBox="0 0 20 20">
                 <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM7 9a1 1 0 000 2h6a1 1 0 100-2H7z" clip-rule="evenodd" />
               </svg>
               Deal Value
             </div>
-            <div class="text-2xl font-bold text-gray-800 mt-1">
+            <div class="text-2xl font-bold text-ink-gray-8 mt-1">
               {{ formatCurrency(dealSummary.total_value || 0) }}
             </div>
-            <div class="text-xs text-gray-500 mt-1">Sum of all deal values</div>
+            <div class="text-xs text-ink-gray-5 mt-1">Sum of all deal values</div>
           </div>
           
           <!-- Lead Summary -->
-          <div class="bg-white p-4 rounded-xl border shadow-md hover:shadow-lg transition">
-            <div class="text-sm text-gray-500 flex items-center gap-2">
-              <svg class="w-4 h-4 text-purple-500" fill="currentColor" viewBox="0 0 20 20">
+          <div class="bg-surface-elevation-1 p-4 rounded-xl border shadow-md hover:shadow-lg transition">
+            <div class="text-sm text-ink-gray-5 flex items-center gap-2">
+              <svg class="w-4 h-4 text-ink-purple-5" fill="currentColor" viewBox="0 0 20 20">
                 <path d="M13 6a3 3 0 11-6 0 3 3 0 016 0zM18 8a2 2 0 11-4 0 2 2 0 014 0zM14 15a4 4 0 00-8 0v3h8v-3zM6 8a2 2 0 11-4 0 2 2 0 014 0zM16 18v-3a5.972 5.972 0 00-.75-2.906A3.005 3.005 0 0119 15v3h-3zM4.75 12.094A5.973 5.973 0 004 15v3H1v-3a3 3 0 013.75-2.906z" />
               </svg>
               Total Leads
             </div>
-            <div class="text-2xl font-bold text-gray-800 mt-1">
+            <div class="text-2xl font-bold text-ink-gray-8 mt-1">
               {{ leadSummary.total_leads || 0 }}
             </div>
-            <div class="text-xs text-gray-500 mt-1">Sum of all lead counts</div>
+            <div class="text-xs text-ink-gray-5 mt-1">Sum of all lead counts</div>
           </div>
         </div>
       </div>
 
       <!-- Deal Data Table -->
-      <div class="bg-white rounded-lg border overflow-hidden mb-6 shadow-sm">
-        <div class="p-4 border-b bg-gray-50">
+      <div class="bg-surface-elevation-1 rounded-lg border overflow-hidden mb-6 shadow-sm">
+        <div class="p-4 border-b bg-surface-gray-1">
           <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-gray-800">Deal Performance</h3>
-              <p class="text-sm text-gray-600 mt-1">Deal counts and values by owner and status</p>
+              <h3 class="text-lg font-semibold text-ink-gray-8">Deal Performance</h3>
+              <p class="text-sm text-ink-gray-6 mt-1">Deal counts and values by owner and status</p>
             </div>
             <div class="flex items-center gap-4">
-              <div class="text-sm text-gray-600 bg-white px-3 py-1.5 rounded border">
+              <div class="text-sm text-ink-gray-6 bg-surface-elevation-1 px-3 py-1.5 rounded border">
                 <span class="font-medium">{{ dealSummary.total_deals || 0 }}</span> deals • 
                 <span class="font-medium">{{ formatCurrency(dealSummary.total_value || 0) }}</span> value
               </div>
               <button 
                 @click="applyFilters" 
-                class="px-3 py-1.5 bg-blue-600 text-white rounded-md shadow-sm flex items-center gap-2 hover:bg-blue-700 transition"
+                class="px-3 py-1.5 bg-surface-blue-6 text-ink-base rounded-md shadow-sm flex items-center gap-2 hover:bg-surface-blue-7 transition"
                 :disabled="loading"
               >
                 <svg v-if="loading" class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
@@ -380,41 +380,41 @@
         </div>
         
         <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
+          <table class="min-w-full divide-y divide-outline-gray-2">
+            <thead class="bg-surface-gray-1">
               <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">OWNER</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider">OWNER</th>
                 <th 
                   v-for="status in dealStatusesWithData" 
                   :key="status"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider"
                 >
                   {{ status }}
                 </th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider">
                   Deal Value
                 </th>
               </tr>
             </thead>
-        <tbody class="bg-white divide-y divide-gray-200">
+        <tbody class="bg-surface-elevation-1 divide-y divide-outline-gray-2">
             <tr v-for="owner in uniqueOwners" :key="owner">
               <!-- Owner Name - NOT Clickable (hyperlink removed) -->
               <td class="px-6 py-4 whitespace-nowrap">
                 <div class="flex items-center">
-                  <div class="h-9 w-9 rounded-full bg-blue-100 flex items-center justify-center mr-3 border border-blue-200">
-                    <span class="text-blue-800 text-sm font-medium">
+                  <div class="h-9 w-9 rounded-full bg-surface-blue-2 flex items-center justify-center mr-3 border border-outline-blue-2">
+                    <span class="text-ink-blue-8 text-sm font-medium">
                       {{ getInitials(owner) }}
                     </span>
                   </div>
                   <div>
                     <!-- Changed from <a> tag to <span> tag -->
                     <span
-                      class="text-sm font-medium text-gray-900"
+                      class="text-sm font-medium text-ink-gray-9"
                       :title="`Deal owner: ${formatOwnerName(owner)}`"
                     >
                       {{ formatOwnerName(owner) }}
                     </span>
-                    <div class="text-xs text-gray-500">
+                    <div class="text-xs text-ink-gray-5">
                       {{ owner }}
                     </div>
                   </div>
@@ -430,50 +430,50 @@
                   v-if="getDealCount(owner, status) > 0"
                   @click.prevent="redirectToDealsWithFilter(status, owner)"
                   class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold cursor-pointer hover:shadow transition-all hover:scale-105"
-                  :class="getDealCount(owner, status) > 0 ? 'bg-blue-50 text-blue-700 hover:bg-blue-100 hover:text-blue-800' : 'bg-gray-50 text-gray-400'"
+                  :class="getDealCount(owner, status) > 0 ? 'bg-surface-blue-1 text-ink-blue-7 hover:bg-surface-blue-2 hover:text-ink-blue-8' : 'bg-surface-gray-1 text-ink-gray-4'"
                   :title="`View ${status} deals for ${formatOwnerName(owner)}`"
                 >
                   {{ getDealCount(owner, status) }}
                 </a>
                 <span
                   v-else
-                  class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold bg-gray-50 text-gray-400"
+                  class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold bg-surface-gray-1 text-ink-gray-4"
                 >
                   {{ getDealCount(owner, status) }}
                 </span>
               </td>
               <td class="px-6 py-4 whitespace-nowrap">
-                <span class="text-base font-bold" :class="getDealValue(owner) > 0 ? 'text-green-600' : 'text-gray-400'">
+                <span class="text-base font-bold" :class="getDealValue(owner) > 0 ? 'text-ink-green-6' : 'text-ink-gray-4'">
                   {{ formatCurrency(getDealValue(owner)) }}
                 </span>
               </td>
             </tr>
           </tbody>
-            <tfoot class="bg-gray-50">
+            <tfoot class="bg-surface-gray-1">
               <tr>
-                <td class="px-6 py-4 font-bold text-gray-900 text-sm uppercase">TOTALS</td>
+                <td class="px-6 py-4 font-bold text-ink-gray-9 text-sm uppercase">TOTALS</td>
                 <!-- Total Status Counts - Clickable -->
                 <td 
                   v-for="status in dealStatusesWithData" 
                   :key="`deal-total-${status}`"
-                  class="px-6 py-4 font-bold text-gray-900 text-center"
+                  class="px-6 py-4 font-bold text-ink-gray-9 text-center"
                 >
                   <a
                     v-if="getTotalDealsForStatus(status) > 0"
                     @click.prevent="redirectToDealsWithFilter(status)"
-                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm cursor-pointer hover:shadow transition-all hover:scale-105 bg-blue-100 text-blue-800 hover:bg-blue-200"
+                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm cursor-pointer hover:shadow transition-all hover:scale-105 bg-surface-blue-2 text-ink-blue-8 hover:bg-surface-blue-3"
                     :title="`View all ${status} deals`"
                   >
                     {{ getTotalDealsForStatus(status) }}
                   </a>
                   <span
                     v-else
-                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm bg-blue-100 text-blue-800"
+                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm bg-surface-blue-2 text-ink-blue-8"
                   >
                     {{ getTotalDealsForStatus(status) }}
                   </span>
                 </td>
-                <td class="px-6 py-4 font-bold text-green-600">
+                <td class="px-6 py-4 font-bold text-ink-green-6">
                   {{ formatCurrency(dealSummary.total_value || 0) }}
                 </td>
               </tr>
@@ -483,20 +483,20 @@
       </div>
 
       <!-- Lead Data Table -->
-      <div class="bg-white rounded-lg border overflow-hidden shadow-sm">
-        <div class="p-4 border-b bg-gray-50">
+      <div class="bg-surface-elevation-1 rounded-lg border overflow-hidden shadow-sm">
+        <div class="p-4 border-b bg-surface-gray-1">
           <div class="flex flex-col md:flex-row md:justify-between md:items-center gap-4">
             <div>
-              <h3 class="text-lg font-semibold text-gray-800">Lead Performance</h3>
-              <p class="text-sm text-gray-600 mt-1">Lead counts by owner and status</p>
+              <h3 class="text-lg font-semibold text-ink-gray-8">Lead Performance</h3>
+              <p class="text-sm text-ink-gray-6 mt-1">Lead counts by owner and status</p>
             </div>
             <div class="flex items-center gap-4">
-              <div class="text-sm text-gray-600 bg-white px-3 py-1.5 rounded border">
+              <div class="text-sm text-ink-gray-6 bg-surface-elevation-1 px-3 py-1.5 rounded border">
                 <span class="font-medium">{{ leadSummary.total_leads || 0 }}</span> leads
               </div>
               <button 
                 @click="applyFilters" 
-                class="px-3 py-1.5 bg-green-600 text-white rounded-md shadow-sm flex items-center gap-2 hover:bg-green-700 transition"
+                class="px-3 py-1.5 bg-surface-green-7 text-ink-base rounded-md shadow-sm flex items-center gap-2 hover:bg-surface-green-8 transition"
                 :disabled="loading"
               >
                 <svg v-if="loading" class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
@@ -513,41 +513,41 @@
         </div>
         
         <div class="overflow-x-auto">
-          <table class="min-w-full divide-y divide-gray-200">
-            <thead class="bg-gray-50">
+          <table class="min-w-full divide-y divide-outline-gray-2">
+            <thead class="bg-surface-gray-1">
               <tr>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">LEAD OWNER</th>
+                <th class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider">LEAD OWNER</th>
                 <th 
                   v-for="status in leadStatusesWithData" 
                   :key="status"
-                  class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider"
                 >
                   {{ status }}
                 </th>
-                <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th class="px-6 py-3 text-left text-xs font-medium text-ink-gray-5 uppercase tracking-wider">
                   Total Leads
                 </th>
               </tr>
             </thead>
-              <tbody class="bg-white divide-y divide-gray-200">
+              <tbody class="bg-surface-elevation-1 divide-y divide-outline-gray-2">
                 <tr v-for="owner in uniqueOwners" :key="`lead-${owner}`">
                   <!-- Owner Name - NOT Clickable -->
                   <td class="px-6 py-4 whitespace-nowrap">
                     <div class="flex items-center">
-                      <div class="h-9 w-9 rounded-full bg-green-100 flex items-center justify-center mr-3 border border-green-200">
-                        <span class="text-green-800 text-sm font-medium">
+                      <div class="h-9 w-9 rounded-full bg-surface-green-2 flex items-center justify-center mr-3 border border-outline-green-2">
+                        <span class="text-ink-green-8 text-sm font-medium">
                           {{ getInitials(owner) }}
                         </span>
                       </div>
                       <div>
                         <!-- Changed from <a> to <span> -->
                         <span
-                          class="text-sm font-medium text-gray-900"
+                          class="text-sm font-medium text-ink-gray-9"
                           :title="`Lead owner: ${formatOwnerName(owner)}`"
                         >
                           {{ formatOwnerName(owner) }}
                         </span>
-                        <div class="text-xs text-gray-500">
+                        <div class="text-xs text-ink-gray-5">
                           {{ owner }}
                         </div>
                       </div>
@@ -563,14 +563,14 @@
                       v-if="getLeadCount(owner, status) > 0"
                       @click.prevent="redirectToLeadsWithFilter(status, owner)"
                       class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold cursor-pointer hover:shadow transition-all hover:scale-105"
-                      :class="getLeadCount(owner, status) > 0 ? 'bg-green-50 text-green-700 hover:bg-green-100 hover:text-green-800' : 'bg-gray-50 text-gray-400'"
+                      :class="getLeadCount(owner, status) > 0 ? 'bg-surface-green-1 text-ink-green-7 hover:bg-surface-green-2 hover:text-ink-green-8' : 'bg-surface-gray-1 text-ink-gray-4'"
                       :title="`View ${status} leads for ${formatOwnerName(owner)}`"
                     >
                       {{ getLeadCount(owner, status) }}
                     </a>
                     <span
                       v-else
-                      class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold bg-gray-50 text-gray-400"
+                      class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm font-bold bg-surface-gray-1 text-ink-gray-4"
                     >
                       {{ getLeadCount(owner, status) }}
                     </span>
@@ -580,57 +580,57 @@
                     <a
                       v-if="getTotalLeadsForOwner(owner) > 0"
                       @click.prevent="redirectToLeadsWithOwnerFilter(owner)"
-                      class="inline-flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold cursor-pointer hover:shadow transition-all hover:scale-105 bg-green-100 text-green-800 hover:bg-green-200"
+                      class="inline-flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold cursor-pointer hover:shadow transition-all hover:scale-105 bg-surface-green-2 text-ink-green-8 hover:bg-surface-green-3"
                       :title="`View all leads for ${formatOwnerName(owner)}`"
                     >
                       {{ getTotalLeadsForOwner(owner) }}
                     </a>
                     <span
                       v-else
-                      class="inline-flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold bg-green-100 text-green-800"
+                      class="inline-flex items-center justify-center h-8 w-8 rounded-full text-sm font-bold bg-surface-green-2 text-ink-green-8"
                     >
                       {{ getTotalLeadsForOwner(owner) }}
                     </span>
                   </td>
                 </tr>
               </tbody>
-            <tfoot class="bg-gray-50">
+            <tfoot class="bg-surface-gray-1">
               <tr>
-                <td class="px-6 py-4 font-bold text-gray-900 text-sm uppercase">TOTALS</td>
+                <td class="px-6 py-4 font-bold text-ink-gray-9 text-sm uppercase">TOTALS</td>
                 <!-- Total Status Counts - Clickable -->
                 <td 
                   v-for="status in leadStatusesWithData" 
                   :key="`lead-total-${status}`"
-                  class="px-6 py-4 font-bold text-gray-900 text-center"
+                  class="px-6 py-4 font-bold text-ink-gray-9 text-center"
                 >
                   <a
                     v-if="getTotalLeadsForStatus(status) > 0"
                     @click.prevent="redirectToLeadsWithFilter(status)"
-                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm cursor-pointer hover:shadow transition-all hover:scale-105 bg-green-100 text-green-800 hover:bg-green-200"
+                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm cursor-pointer hover:shadow transition-all hover:scale-105 bg-surface-green-2 text-ink-green-8 hover:bg-surface-green-3"
                     :title="`View all ${status} leads`"
                   >
                     {{ getTotalLeadsForStatus(status) }}
                   </a>
                   <span
                     v-else
-                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm bg-green-100 text-green-800"
+                    class="inline-flex items-center justify-center h-7 w-7 rounded-full text-sm bg-surface-green-2 text-ink-green-8"
                   >
                     {{ getTotalLeadsForStatus(status) }}
                   </span>
                 </td>
                 <!-- Total Leads Count - Clickable -->
-                <td class="px-6 py-4 font-bold text-green-600">
+                <td class="px-6 py-4 font-bold text-ink-green-6">
                   <a
                     v-if="leadSummary.total_leads > 0"
                     @click.prevent="redirectToLeadsAll()"
-                    class="inline-flex items-center justify-center h-8 w-8 rounded-full cursor-pointer hover:shadow transition-all hover:scale-105 bg-green-100 text-green-800 hover:bg-green-200"
+                    class="inline-flex items-center justify-center h-8 w-8 rounded-full cursor-pointer hover:shadow transition-all hover:scale-105 bg-surface-green-2 text-ink-green-8 hover:bg-surface-green-3"
                     title="View all leads"
                   >
                     {{ leadSummary.total_leads || 0 }}
                   </a>
                   <span
                     v-else
-                    class="inline-flex items-center justify-center h-8 w-8 rounded-full bg-green-100 text-green-800"
+                    class="inline-flex items-center justify-center h-8 w-8 rounded-full bg-surface-green-2 text-ink-green-8"
                   >
                     {{ leadSummary.total_leads || 0 }}
                   </span>
@@ -642,15 +642,15 @@
       </div>
       
       <!-- Footer -->
-      <div class="mt-8 pt-6 border-t border-gray-200">
+      <div class="mt-8 pt-6 border-t border-outline-gray-2">
         <div class="text-center">
-          <div class="inline-flex flex-wrap items-center justify-center text-xs text-gray-400 gap-2">
+          <div class="inline-flex flex-wrap items-center justify-center text-xs text-ink-gray-4 gap-2">
             <span>Sales Performance Dashboard</span>
-            <span class="text-gray-300">•</span>
+            <span class="text-ink-gray-3">•</span>
             <span>{{ new Date().getFullYear() }}</span>
-            <span class="text-gray-300">•</span>
+            <span class="text-ink-gray-3">•</span>
             <span>CRM Analytics</span>
-            <span class="text-gray-300">•</span>
+            <span class="text-ink-gray-3">•</span>
             <span>Data updated: {{ dataUpdatedTime }}</span>
           </div>
         </div>
@@ -661,9 +661,31 @@
 
 <script setup>
 import { ref, computed, onMounted, watch, onUnmounted, nextTick } from 'vue'
-import { createResource } from 'frappe-ui'
+import { createResource, useColorScheme } from 'frappe-ui'
 import { usersStore } from '../stores/users'
 import { useRouter } from 'vue-router'
+
+// Charts follow the active light/dark theme by reading frappe-ui's CSS tokens,
+// so they match the rest of the CRM instead of staying on ECharts' light palette.
+const cssVar = (name, fallback) => {
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name)
+  return (value || '').trim() || fallback
+}
+
+const chartTheme = () => ({
+  legend: cssVar('--ink-gray-7', '#475569'),
+  axisLabel: cssVar('--ink-gray-8', '#334155'),
+  axisLine: cssVar('--outline-gray-2', '#E6E9EE'),
+  splitLine: cssVar('--outline-elevation-1', '#F1F5F9'),
+  tooltipBg: cssVar('--surface-gray-9', 'rgba(0,0,0,0.75)'),
+  tooltipText: cssVar('--ink-base', '#fff'),
+  cardBg: cssVar('--surface-elevation-1', '#ffffff'),
+  targetLine: cssVar('--ink-red-7', '#d5181b'),
+  targetAreaFrom: cssVar('--outline-red-2', 'rgba(213,24,27,0.12)'),
+})
+
+const { resolvedColorScheme } = useColorScheme()
+
 const fullChartData = ref(null)
 const API_ENDPOINT = 'merabt_crm.merabt_crm.override.custom_chart.get_deal_performance_cards'
 
@@ -961,6 +983,7 @@ const renderChart = async (payload) => {
   const labels = chartPayload.labels || (payload?.data?.labels) || []
   const datasets = chartPayload.datasets || (payload?.data?.datasets) || []
 
+  const theme = chartTheme()
   const colors = ['#6366F1', '#06B6D4', '#10B981', '#F59E0B', '#EF4444']
 
   const option = {
@@ -969,24 +992,24 @@ const renderChart = async (payload) => {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       padding: 10,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      textStyle: { color: '#fff' },
+      backgroundColor: theme.tooltipBg,
+      textStyle: { color: theme.tooltipText },
       formatter: function(params) {
         const title = params && params[0] && params[0].axisValue ? params[0].axisValue : ''
         const lines = (params || []).map(p => `${p.marker} ${p.seriesName}: ${formatChartValue(p.data)}`)
         return `<div style="font-weight:600;margin-bottom:6px">${title}</div>${lines.join('<br/>')}`
       }
     },
-    legend: { data: datasets.map(d => d.name), top: 8, textStyle: { color: '#475569' } },
+    legend: { data: datasets.map(d => d.name), top: 8, textStyle: { color: theme.legend } },
     grid: { left: '3%', right: '4%', bottom: '12%', containLabel: true },
     xAxis: {
       type: 'category',
       data: labels,
       axisTick: { alignWithLabel: true },
-      axisLine: { lineStyle: { color: '#E6E9EE' } },
-      axisLabel: { inside: false, interval: 0, rotate: 0, margin: 14, color: '#334155' }
+      axisLine: { lineStyle: { color: theme.axisLine } },
+      axisLabel: { inside: false, interval: 0, rotate: 0, margin: 14, color: theme.axisLabel }
     },
-    yAxis: { type: 'value', axisLine: { lineStyle: { color: '#E6E9EE' } }, splitLine: { lineStyle: { color: '#F1F5F9' } }, axisLabel: { color: '#475569' } },
+    yAxis: { type: 'value', axisLine: { lineStyle: { color: theme.axisLine } }, splitLine: { lineStyle: { color: theme.splitLine } }, axisLabel: { color: theme.legend } },
     series: datasets.map((d, idx) => ({
       name: d.name,
       type: d.type || 'bar',
@@ -1019,7 +1042,7 @@ const renderChart = async (payload) => {
   if (!chartInstance) {
     try {
       const echarts = await getEcharts()
-      chartInstance = echarts.init(chartRef.value, 'light', { renderer: 'canvas' })
+      chartInstance = echarts.init(chartRef.value, null, { renderer: 'canvas' })
       
       // 🔴 CHART CLICK HANDLER - SINGLE HANDLER (only one!)
       chartInstance.on('click', function(params) {
@@ -1081,6 +1104,7 @@ const renderChart = async (payload) => {
 const renderAllSalesChart = async (payload) => {
   if (!allSalesChartRef.value) return
 
+  const theme = chartTheme()
   const data = payload?.data || payload || {}
   const sales = Array.isArray(data.sales_persons) ? data.sales_persons : []
   const labels = sales.map(s => s.sales_person_name || s.sales_person)
@@ -1128,18 +1152,18 @@ const renderAllSalesChart = async (payload) => {
     })
 
     // Create a safe gradient for the target area
-    let targetAreaGradient = 'rgba(15,23,42,0.08)'
+    let targetAreaGradient = theme.targetAreaFrom
     try {
       const echarts = await getEcharts()
       if (echarts && echarts.graphic && typeof echarts.graphic.LinearGradient === 'function') {
         targetAreaGradient = echarts.graphic.LinearGradient(0, 0, 0, 1, [
-          { offset: 0, color: 'rgba(15,23,42,0.08)' },
-          { offset: 1, color: 'rgba(15,23,42,0)' }
+          { offset: 0, color: theme.targetAreaFrom },
+          { offset: 1, color: 'transparent' }
         ])
       }
     } catch (e) {
       console.warn('ECharts gradient creation failed, falling back to solid color', e)
-      targetAreaGradient = 'rgba(15,23,42,0.08)'
+      targetAreaGradient = theme.targetAreaFrom
     }
 
     const totalTargets = sales.map(s => (s.totals && Number(s.totals.target_amount)) || 0)
@@ -1152,13 +1176,13 @@ const renderAllSalesChart = async (payload) => {
       symbol: 'diamond',
       symbolSize: 10,
       itemStyle: {
-        color: '#0f172a',
-        borderColor: '#ffffff',
+        color: theme.axisLabel,
+        borderColor: theme.cardBg,
         borderWidth: 2,
         shadowBlur: 12,
         shadowColor: 'rgba(15,23,42,0.12)'
       },
-      lineStyle: { width: 3, type: 'line', color: '#d5181b' },
+      lineStyle: { width: 3, type: 'line', color: theme.targetLine },
       areaStyle: {
         color: targetAreaGradient
       },
@@ -1220,18 +1244,18 @@ const renderAllSalesChart = async (payload) => {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       padding: 10,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      textStyle: { color: '#fff' },
+      backgroundColor: theme.tooltipBg,
+      textStyle: { color: theme.tooltipText },
       formatter: function(params) {
         const title = params && params[0] && params[0].axisValue ? params[0].axisValue : ''
         const lines = (params || []).map(p => `${p.marker} ${p.seriesName}: ${formatChartValue(p.data)}`)
         return `<div style="font-weight:600;margin-bottom:6px">${title}</div>${lines.join('<br/>')}`
       }
     },
-    legend: { data: series.map(s => s.name), top: 10, textStyle: { color: '#475569' } },
+    legend: { data: series.map(s => s.name), top: 10, textStyle: { color: theme.legend } },
     grid: { left: '3%', right: '4%', bottom: '20%', containLabel: true },
-    xAxis: { type: 'category', data: labels, axisTick: { alignWithLabel: true }, axisLabel: { interval: 0, rotate: 30, color: '#334155' }, axisLine: { lineStyle: { color: '#E6E9EE' } } },
-    yAxis: { type: 'value', axisLine: { lineStyle: { color: '#E6E9EE' } }, splitLine: { lineStyle: { color: '#F1F5F9' } }, axisLabel: { color: '#475569' } },
+    xAxis: { type: 'category', data: labels, axisTick: { alignWithLabel: true }, axisLabel: { interval: 0, rotate: 30, color: theme.axisLabel }, axisLine: { lineStyle: { color: theme.axisLine } } },
+    yAxis: { type: 'value', axisLine: { lineStyle: { color: theme.axisLine } }, splitLine: { lineStyle: { color: theme.splitLine } }, axisLabel: { color: theme.legend } },
     series: series
   }
 
@@ -1252,7 +1276,7 @@ const renderAllSalesChart = async (payload) => {
   if (!allSalesChartInstance) {
     try {
       const echarts = await getEcharts()
-      allSalesChartInstance = echarts.init(allSalesChartRef.value, 'light', { renderer: 'canvas' })
+      allSalesChartInstance = echarts.init(allSalesChartRef.value, null, { renderer: 'canvas' })
       
       // 🔴 CLICK HANDLER FOR SALESPERSON COMPARISON CHART
       allSalesChartInstance.on('click', function(params) {
@@ -1389,6 +1413,7 @@ const dailyPaymentsResource = createResource({
 
 const renderDailyPaymentsChart = async (payload) => {
   if (!dailyPaymentsChartRef.value) return
+  const theme = chartTheme()
   const data = payload?.data || payload || {}
   const labels = data.labels || []
   const datasets = data.datasets || []
@@ -1414,8 +1439,8 @@ const renderDailyPaymentsChart = async (payload) => {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
       padding: 10,
-      backgroundColor: 'rgba(0,0,0,0.75)',
-      textStyle: { color: '#fff' },
+      backgroundColor: theme.tooltipBg,
+      textStyle: { color: theme.tooltipText },
       formatter: function(params) {
         const head = params[0] ? params[0].axisValue : ''
         let out = head + '<br/>'
@@ -1425,10 +1450,10 @@ const renderDailyPaymentsChart = async (payload) => {
         return out
       }
     },
-    legend: { data: series.map(s => s.name), top: 8, textStyle: { color: '#475569' } },
+    legend: { data: series.map(s => s.name), top: 8, textStyle: { color: theme.legend } },
     grid: { left: '3%', right: '4%', bottom: '12%', containLabel: true },
-    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: '#E6E9EE' } }, axisLabel: { color: '#334155', rotate: 0 } },
-    yAxis: { type: 'value', axisLine: { lineStyle: { color: '#E6E9EE' } }, splitLine: { lineStyle: { color: '#F1F5F9' } }, axisLabel: { color: '#475569' } },
+    xAxis: { type: 'category', data: labels, axisLine: { lineStyle: { color: theme.axisLine } }, axisLabel: { color: theme.axisLabel, rotate: 0 } },
+    yAxis: { type: 'value', axisLine: { lineStyle: { color: theme.axisLine } }, splitLine: { lineStyle: { color: theme.splitLine } }, axisLabel: { color: theme.legend } },
     series: series
   }
 
@@ -1448,7 +1473,7 @@ const renderDailyPaymentsChart = async (payload) => {
   if (!dailyPaymentsChartInstance) {
     try {
       const echarts = await getEcharts()
-      dailyPaymentsChartInstance = echarts.init(dailyPaymentsChartRef.value, 'light', { renderer: 'canvas' })
+      dailyPaymentsChartInstance = echarts.init(dailyPaymentsChartRef.value, null, { renderer: 'canvas' })
       
       // 🔴 NEW: CLICK HANDLER FOR DAILY PAYMENTS CHART
       dailyPaymentsChartInstance.on('click', function(params) {
@@ -2137,6 +2162,25 @@ watch(() => performanceData.error, (newVal) => {
   }
 })
 
+// Re-render charts with the new palette when the user switches light/dark mode
+watch(resolvedColorScheme, () => {
+  try {
+    chartInstance?.dispose()
+    allSalesChartInstance?.dispose()
+    dailyPaymentsChartInstance?.dispose()
+  } catch (e) {
+    // ignore
+  }
+  chartInstance = null
+  allSalesChartInstance = null
+  dailyPaymentsChartInstance = null
+  nextTick(() => {
+    if (chartResource.data) renderChart(chartResource.data)
+    if (allSalesChartResource.data) renderAllSalesChart(allSalesChartResource.data)
+    if (dailyPaymentsResource.data) renderDailyPaymentsChart(dailyPaymentsResource.data)
+  })
+})
+
 // Cleanup chart instance on unmount
 onUnmounted(() => {
   try {
@@ -2177,17 +2221,17 @@ onUnmounted(() => {
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f1f1;
+  background: var(--surface-gray-2);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #888;
+  background: var(--outline-gray-4);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #555;
+  background: var(--ink-gray-5);
 }
 
 /* Clickable count styling */
@@ -2210,8 +2254,8 @@ a:hover {
 .chart-overlay {
   backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
-  background: rgba(255,255,255,0.6);
-  color: #6b7280;
+  background: color-mix(in srgb, var(--surface-base) 60%, transparent);
+  color: var(--ink-gray-6);
   font-weight: 600;
 }
 </style>
