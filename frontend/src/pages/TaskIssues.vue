@@ -112,6 +112,16 @@
       </div>
     </div>
   </div>
+  <ListFooter
+    v-if="tasks.data?.data?.length"
+    v-model="tasks.data.page_length_count"
+    class="border-t px-3 py-2 sm:px-5"
+    :options="{
+      rowCount: tasks.data.row_count,
+      totalCount: tasks.data.total_count,
+    }"
+    @loadMore="() => loadMore++"
+  />
   <IssueViewModal
     v-if="showTaskModal"
     v-model="showTaskModal"
@@ -147,7 +157,8 @@ import { getMeta } from '@/stores/meta'
 import { usersStore } from '@/stores/users'
 import { formatDate, timeAgo } from '@/utils'
 import { call, toast } from 'frappe-ui'
-import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { ListFooter } from 'frappe-ui/experimental'
+import { computed, ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRouter } from 'vue-router'
 import { globalStore } from '@/stores/global'
 
@@ -157,7 +168,7 @@ const { getUser } = usersStore()
 
 const router = useRouter()
 
-const { $dialog, $socket, makeCall } = globalStore()
+const { $socket } = globalStore()
 
 const tasksListView = ref(null)
 
@@ -168,15 +179,13 @@ const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
 
-function getRow(name, field) {
-  function getValue(value) {
-    if (value && typeof value === 'object') {
-      return value
-    }
-    return { label: value }
-  }
-  return getValue(rows.value?.find((row) => row.name == name)[field])
-}
+watch(
+  () => tasks.value?.data?.page_length_count,
+  (val, old_value) => {
+    if (!val || val === old_value) return
+    updatedPageCount.value = val
+  },
+)
 
 const rows = computed(() => {
   if (!tasks.value?.data?.data) return []
@@ -185,14 +194,9 @@ const rows = computed(() => {
     return getKanbanRows(tasks.value.data.data, tasks.value.data.fields)
   }
 
-  openTaskFromURL()
   return parseRows(tasks.value?.data.data, tasks.value?.data.columns)
 })
 
-function getLabel(value) {
-  if (value == null) return ''
-  return typeof value === 'object' ? value.label : value
-}
 function parseDateSafe(value) {
   if (!value) return null
   if (typeof value === 'object' && value.label) {
@@ -213,56 +217,32 @@ function startOfDay(date) {
   return d
 }
 
-const todayItems = computed(() => {
+// Partition loaded issues into Today / Overdue / Completed in a single pass.
+const groupedIssues = computed(() => {
+  const today = []
+  const overdue = []
+  const completed = []
   const s = startOfDay(new Date())
   const t = new Date(s)
   t.setDate(t.getDate() + 1)
-  const dated_data = (rows.value || []).filter((item) => {
+
+  for (const item of rows.value || []) {
     const d = parseDateSafe(item.creation ?? item.opening_date_raw)
-    if (!d) return false
-    return d >= s && d < t
-  })
-  return dated_data.filter(
-    (item) => !['Resolved', 'Closed'].includes(item.status),
-  )
-})
-
-const overdueItems = computed(() => {
-  const s = startOfDay(new Date())
-  const dated_data = (rows.value || []).filter((item) => {
-    const d = parseDateSafe(item.creation ?? item.opening_date_raw)
-    if (!d) return false
-    return d < s
-  })
-  return dated_data.filter(
-    (item) => !['Resolved', 'Closed'].includes(item.status),
-  )
-})
-
-const completedItems = computed(() => {
-  const dated_data = (rows.value || []).filter((item) => {
-    const d = parseDateSafe(item.creation ?? item.opening_date_raw)
-    if (!d) return false
-    return ['Resolved', 'Closed'].includes(item.status)
-  })
-  return dated_data
-})
-
-const columns = computed(() => {
-  let _columns = tasks.value?.data?.columns || []
-
-  // Set align right for last column
-  if (_columns.length) {
-    _columns = _columns.map((col, index) => {
-      if (index === _columns.length - 1) {
-        return { ...col, align: 'right' }
-      }
-      return col
-    })
+    if (!d) continue
+    if (['Resolved', 'Closed'].includes(item.status)) {
+      completed.push(item)
+    } else if (d < s) {
+      overdue.push(item)
+    } else if (d < t) {
+      today.push(item)
+    }
   }
-
-  return _columns
+  return { today, overdue, completed }
 })
+
+const todayItems = computed(() => groupedIssues.value.today)
+const overdueItems = computed(() => groupedIssues.value.overdue)
+const completedItems = computed(() => groupedIssues.value.completed)
 
 function getKanbanRows(data, columns) {
   let _rows = []
@@ -275,18 +255,22 @@ function getKanbanRows(data, columns) {
 }
 
 function parseRows(rows, columns = []) {
-  let view_type = tasks.value.data.view_type
-  let key = view_type === 'kanban' ? 'fieldname' : 'key'
-  let type = view_type === 'kanban' ? 'fieldtype' : 'type'
+  const view_type = tasks.value.data.view_type
+  const key = view_type === 'kanban' ? 'fieldname' : 'key'
+  const type = view_type === 'kanban' ? 'fieldtype' : 'type'
+  const fieldTypes = {}
+  ;(columns || []).forEach((col) => {
+    const colKey = col[key] || col.value
+    if (colKey) fieldTypes[colKey] = col[type]
+  })
+  const fieldNames = tasks.value?.data?.rows || []
 
   return rows.map((task) => {
     let _rows = {}
-    tasks.value?.data.rows.forEach((row) => {
+    fieldNames.forEach((row) => {
       _rows[row] = task[row]
 
-      let fieldType = columns?.find((col) => (col[key] || col.value) == row)?.[
-        type
-      ]
+      let fieldType = fieldTypes[row]
 
       if (
         fieldType &&
@@ -352,8 +336,11 @@ function showTask(name, edit = false) {
   const searchName = String(name)
   const t = rows.value?.find((row) => String(row.name) === searchName)
   if (!t) {
-    // row not found yet — likely data not loaded. fail gracefully.
-    console.warn('showTask: task not found', name)
+    // The issue may not be on the loaded page (e.g. opened from a link); the modal
+    // fetches the document itself, so the name is enough.
+    if (edit) return
+    task.value = { ...task.value, name: searchName }
+    showTaskModal.value = true
     return
   }
   task.value = {
@@ -458,45 +445,18 @@ function redirect(doctype, docname) {
   router.push({ name: name, params: params })
 }
 
-const openTaskFromURL = () => {
-  const searchParams = new URLSearchParams(window.location.search)
-  const taskName = searchParams.get('open')
-
-  if (!taskName) return
-
-  const tryOpen = () => {
-    if (!rows.value?.length) return false
-    const found = rows.value.find(
-      (row) => String(row.name) === String(taskName),
-    )
-    if (found) {
-      showTask(found.name)
-      searchParams.delete('open')
-      window.history.replaceState(null, '', window.location.pathname)
-      return true
-    }
-    return false
-  }
-
-  // Try immediately
-  if (tryOpen()) return
-
-  // Retry for a short period while data loads
-  const interval = setInterval(() => {
-    if (tryOpen()) {
-      clearInterval(interval)
-    }
-  }, 200)
-
-  // stop retrying after 5s
-  setTimeout(() => clearInterval(interval), 5000)
-}
-
 onMounted(() => {
   $socket.on('new_issue_notification', () => {
     toast.success(__('New Task Ticket Created'))
     // console.log("socket capture : new_issue_notification");
   })
+
+  const url = new URL(window.location.href)
+  const issueName = url.searchParams.get('open')
+  if (!issueName) return
+  showTask(issueName)
+  url.searchParams.delete('open')
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
 })
 
 onBeforeUnmount(() => {

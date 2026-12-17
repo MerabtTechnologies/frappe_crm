@@ -29,10 +29,7 @@
     v-model:resizeColumn="triggerResize"
     v-model:updatedPageCount="updatedPageCount"
     doctype="CRM Task"
-    :options="{
-      page_length: 999999,
-      page_length_count: 999999,
-    }"
+    :filters="openTaskFilters"
   />
   <div class="mt-4 p-2 bg-surface-base">
     <!-- Filters and Create are provided by ViewControls -->
@@ -118,6 +115,16 @@
       </div>
     </div>
   </div>
+  <ListFooter
+    v-if="tasks.data?.data?.length"
+    v-model="tasks.data.page_length_count"
+    class="border-t px-3 py-2 sm:px-5"
+    :options="{
+      rowCount: tasks.data.row_count,
+      totalCount: tasks.data.total_count,
+    }"
+    @loadMore="() => loadMore++"
+  />
   <IssueModal
     v-if="showTaskCreateModal"
     v-model="showTaskCreateModal"
@@ -137,8 +144,9 @@ import { useDoctypeModal } from '@/composables/doctypeModal'
 import { getMeta } from '@/stores/meta'
 import { usersStore } from '@/stores/users'
 import { formatDate, timeAgo } from '@/utils'
-import { call, createListResource } from 'frappe-ui'
-import { computed, ref } from 'vue'
+import { call } from 'frappe-ui'
+import { ListFooter } from 'frappe-ui/experimental'
+import { computed, ref, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
@@ -156,6 +164,17 @@ const loadMore = ref(1)
 const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
+
+// Done / Canceled tasks are never shown in the board columns, so filter them on the server.
+const openTaskFilters = { status: ['not in', ['Done', 'Canceled']] }
+
+watch(
+  () => tasks.value?.data?.page_length_count,
+  (val, old_value) => {
+    if (!val || val === old_value) return
+    updatedPageCount.value = val
+  },
+)
 
 // show issue model
 const showTaskCreateModal = ref(false)
@@ -177,51 +196,37 @@ const ticket = ref({
   reference_docname: '',
 })
 
-function getRow(name, field) {
-  function getValue(value) {
-    if (value && typeof value === 'object') {
-      return value
+// Map of taskId -> issue count, kept up to date for the loaded page of tasks
+const issueCounts = ref({})
+let issueCountsRequestId = 0
+
+watch(
+  () => tasks.value?.data?.data,
+  async (data) => {
+    const names = (Array.isArray(data) ? data : [])
+      .map((task) => task.name)
+      .filter(Boolean)
+    const requestId = ++issueCountsRequestId
+    if (!names.length) {
+      issueCounts.value = {}
+      return
     }
-    return { label: value }
-  }
-  return getValue(rows.value?.find((row) => row.name == name)[field])
-}
+    try {
+      const counts = await call(
+        'merabt_crm.portal_api.api.get_task_issue_counts',
+        { tasks: JSON.stringify(names) },
+      )
+      if (requestId === issueCountsRequestId) issueCounts.value = counts || {}
+    } catch (e) {
+      if (requestId === issueCountsRequestId) issueCounts.value = {}
+    }
+  },
+  { immediate: true },
+)
 
-// Load Issue list (only need `custom_task` field) and compute referenced task ids
-const issueTickets = createListResource({
-  type: 'list',
-  doctype: 'Issue',
-  cache: ['issues', 'issue_all'],
-  fields: ['custom_task'],
-  orderBy: 'modified desc',
-  pageLength: 1000,
-  auto: true,
-})
-
-const issueTaskIds = computed(() => {
-  const raw = issueTickets.data?.data || issueTickets.data || []
-  return new Set(
-    (raw || [])
-      .map((it) => {
-        const v = it?.custom_task || (it?.custom_task?.name ?? null)
-        return v == null ? null : String(v)
-      })
-      .filter(Boolean),
-  )
-})
-
-// Map of taskId -> issue count
-const issueCounts = computed(() => {
-  const raw = issueTickets.data?.data || issueTickets.data || []
-  const counts = {}
-  ;(raw || []).forEach((it) => {
-    const v = it?.custom_task || (it?.custom_task?.name ?? null)
-    const key = v == null ? null : String(v)
-    if (!key) return
-    counts[key] = (counts[key] || 0) + 1
-  })
-  return counts
-})
+const issueTaskIds = computed(
+  () => new Set(Object.keys(issueCounts.value).filter((key) => issueCounts.value[key])),
+)
 
 const filterByIssues = ref(false)
 
@@ -235,15 +240,13 @@ const rows = computed(() => {
     return getKanbanRows(tasks.value.data.data, tasks.value.data.fields)
   }
 
-  openTaskFromURL()
-
   // Work with raw rows
   let raw = Array.isArray(tasks.value.data.data)
     ? [...tasks.value.data.data]
     : []
 
   // If enabled, filter tasks to only those referenced by issues
-  if (filterByIssues.value && issueTaskIds.value && issueTaskIds.value.size) {
+  if (filterByIssues.value) {
     raw = raw.filter((r) => issueTaskIds.value.has(String(r.name)))
   }
 
@@ -264,10 +267,6 @@ const rows = computed(() => {
   return parsed
 })
 
-function getLabel(value) {
-  if (value == null) return ''
-  return typeof value === 'object' ? value.label : value
-}
 function parseDateSafe(value) {
   if (!value) return null
   const d = new Date(value)
@@ -281,60 +280,32 @@ function startOfDay(date) {
   return d
 }
 
-const todayItems = computed(() => {
+// Partition loaded tasks into Today / Overdue / Upcoming in a single pass.
+const groupedTasks = computed(() => {
+  const today = []
+  const overdue = []
+  const upcoming = []
   const s = startOfDay(new Date())
   const t = new Date(s)
   t.setDate(t.getDate() + 1)
-  const dated_data = (rows.value || []).filter((item) => {
+
+  for (const item of rows.value || []) {
+    if (['Done', 'Canceled'].includes(item.status)) continue
     const d = parseDateSafe(item.due_date)
-    if (!d) return false
-    return d >= s && d < t
-  })
-  return dated_data.filter(
-    (item) => !['Done', 'Canceled'].includes(item.status),
-  )
-})
-
-const overdueItems = computed(() => {
-  const s = startOfDay(new Date())
-  const dated_data = (rows.value || []).filter((item) => {
-    const d = parseDateSafe(item.due_date)
-    if (!d) return false
-    return d < s
-  })
-  return dated_data.filter(
-    (item) => !['Done', 'Canceled'].includes(item.status),
-  )
-})
-
-const upcomingItems = computed(() => {
-  const t = new Date(startOfDay(new Date()))
-  t.setDate(t.getDate() + 1)
-  const dated_data = (rows.value || []).filter((item) => {
-    const d = parseDateSafe(item.due_date)
-    if (!d) return true
-    return d >= t
-  })
-  return dated_data.filter(
-    (item) => !['Done', 'Canceled'].includes(item.status),
-  )
-})
-
-const columns = computed(() => {
-  let _columns = tasks.value?.data?.columns || []
-
-  // Set align right for last column
-  if (_columns.length) {
-    _columns = _columns.map((col, index) => {
-      if (index === _columns.length - 1) {
-        return { ...col, align: 'right' }
-      }
-      return col
-    })
+    if (!d || d >= t) {
+      upcoming.push(item)
+    } else if (d < s) {
+      overdue.push(item)
+    } else {
+      today.push(item)
+    }
   }
-
-  return _columns
+  return { today, overdue, upcoming }
 })
+
+const todayItems = computed(() => groupedTasks.value.today)
+const overdueItems = computed(() => groupedTasks.value.overdue)
+const upcomingItems = computed(() => groupedTasks.value.upcoming)
 
 function getKanbanRows(data, columns) {
   let _rows = []
@@ -347,18 +318,22 @@ function getKanbanRows(data, columns) {
 }
 
 function parseRows(rows, columns = []) {
-  let view_type = tasks.value.data.view_type
-  let key = view_type === 'kanban' ? 'fieldname' : 'key'
-  let type = view_type === 'kanban' ? 'fieldtype' : 'type'
+  const view_type = tasks.value.data.view_type
+  const key = view_type === 'kanban' ? 'fieldname' : 'key'
+  const type = view_type === 'kanban' ? 'fieldtype' : 'type'
+  const fieldTypes = {}
+  ;(columns || []).forEach((col) => {
+    const colKey = col[key] || col.value
+    if (colKey) fieldTypes[colKey] = col[type]
+  })
+  const fieldNames = tasks.value?.data?.rows || []
 
   return rows.map((task) => {
     let _rows = {}
-    tasks.value?.data.rows.forEach((row) => {
+    fieldNames.forEach((row) => {
       _rows[row] = task[row]
 
-      let fieldType = columns?.find((col) => (col[key] || col.value) == row)?.[
-        type
-      ]
+      let fieldType = fieldTypes[row]
 
       if (
         fieldType &&
@@ -482,14 +457,12 @@ function redirect(doctype, docname) {
   router.push({ name: name, params: params })
 }
 
-const openTaskFromURL = () => {
-  const searchParams = new URLSearchParams(window.location.search)
-  const taskName = searchParams.get('open')
-
-  if (taskName && rows.value?.length) {
-    showTask(parseInt(taskName))
-    searchParams.delete('open')
-    window.history.replaceState(null, '', window.location.pathname)
-  }
-}
+onMounted(() => {
+  const url = new URL(window.location.href)
+  const taskName = url.searchParams.get('open')
+  if (!taskName) return
+  showTask(taskName)
+  url.searchParams.delete('open')
+  window.history.replaceState(null, '', url.pathname + url.search + url.hash)
+})
 </script>
