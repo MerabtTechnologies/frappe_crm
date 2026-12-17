@@ -4,6 +4,7 @@ import { usersStore } from '@/stores/users'
 import { sessionStore } from '@/stores/session'
 import { viewsStore } from '@/stores/views'
 import { getLandingPage, landingRoute, viewRoute } from '@/utils/landingPage'
+import { ensureSmartProStatus, smartProEnabled } from '@/composables/smartPro'
 
 export const listRouteDoctypes = {
   Leads: 'CRM Lead',
@@ -338,6 +339,26 @@ let router = createRouter({
   routes,
 })
 
+// Pages backed by the Smart Pro doctypes (list, detail and mobile route names).
+const smartProRoutes = [
+  'Smart Timesheet',
+  'Smart Timesheets',
+  'Project',
+  'Projects',
+  'Project Task',
+  'Project Tasks',
+  'Employee Date Request',
+  'Employee Date Requests',
+  'Employee Project Assignment',
+  'Employee Project Assignments',
+  'Project Dashboard',
+]
+
+async function isSmartProRouteEnabled() {
+  await ensureSmartProStatus()
+  return smartProEnabled.value
+}
+
 export async function beforeNavigation(to, from, next) {
   router.previousRoute = from
 
@@ -367,20 +388,14 @@ export async function beforeNavigation(to, from, next) {
     next({ name: 'Home' })
   } else if (
     isLoggedIn &&
-    [
-      'Smart Timesheet',
-      'Smart Timesheets',
-      'Project',
-      'Projects',
-      'Project Task',
-      'Project Tasks',
-      'Employee Date Request',
-      'Employee Date Requests',
-      'Employee Project Assignment',
-      'Employee Project Assignments',
-      'Project Dashboard',
-    ].includes(to.name) &&
+    smartProRoutes.includes(to.name) &&
     !isProjectManager()
+  ) {
+    next({ name: 'Not Permitted Project' })
+  } else if (
+    isLoggedIn &&
+    smartProRoutes.includes(to.name) &&
+    !(await isSmartProRouteEnabled())
   ) {
     next({ name: 'Not Permitted Project' })
   } else if (to.name === 'Home' && isLoggedIn && isMobileView()) {

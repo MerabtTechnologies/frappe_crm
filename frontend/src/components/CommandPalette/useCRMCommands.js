@@ -15,6 +15,7 @@ import {
   setCommandPaletteProvider,
 } from '@/composables/useCommandPalette'
 import { getNavigationItems } from '@/utils/navigation'
+import { ensureSmartProStatus, smartProEnabled } from '@/composables/smartPro'
 import { activityHashFor } from '@/utils/activityHash'
 import { activityCommand } from './activityCommands'
 import { askFlowCommands } from './askFlowCommands'
@@ -99,6 +100,7 @@ const SETTINGS_SECTIONS = [
 
 export function useCRMCommands() {
   const { capture } = useTelemetry()
+  ensureSmartProStatus()
   const { emit } = useBroadcast()
   const { showModal } = useDoctypeModal()
   const { user } = sessionStore()
@@ -295,6 +297,7 @@ function contextualCommands(tracked) {
 function navigationCommands(tracked) {
   return getNavigationItems({
     projectManager: usersStore().isProjectManager(),
+    smartPro: smartProEnabled.value,
   }).map((item) =>
     tracked(
       {

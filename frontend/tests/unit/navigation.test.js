@@ -15,4 +15,20 @@ describe('navigationItems', () => {
     expect(mobileRoutes).not.toContain('Calendar')
     expect(mobileRoutes).toContain('Leads')
   })
+
+  it('shows Smart Pro pages to project managers only when enabled', () => {
+    const routes = (smartPro) =>
+      getNavigationItems({ projectManager: true, smartPro }).map(
+        (item) => item.route,
+      )
+
+    expect(routes(undefined)).toEqual(
+      expect.arrayContaining(['Projects', 'Project Tasks', 'Project Dashboard']),
+    )
+    expect(routes(true)).toEqual(expect.arrayContaining(['Projects']))
+    expect(routes(false)).not.toEqual(
+      expect.arrayContaining(['Projects', 'Project Tasks', 'Project Dashboard']),
+    )
+    expect(routes(false)).toContain('Leads')
+  })
 })

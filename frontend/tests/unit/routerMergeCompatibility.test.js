@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     getDefaultView: vi.fn(),
   },
   call: vi.fn(),
+  smartPro: { installed: true, enabled: true },
 }))
 vi.mock('@/stores/session', () => ({ sessionStore: () => mocks.session }))
 vi.mock('@/stores/users', () => ({ usersStore: () => mocks.users }))
@@ -33,7 +34,14 @@ beforeEach(async () => {
   mocks.views.getDefaultView.mockReturnValue(null)
   mocks.views.standardViews = {}
   mocks.views.views.data = []
-  mocks.call.mockResolvedValue(1)
+  mocks.smartPro.installed = true
+  mocks.smartPro.enabled = true
+  mocks.call.mockImplementation((method) => {
+    if (String(method).includes('get_smart_pro_status')) {
+      return Promise.resolve({ ...mocks.smartPro })
+    }
+    return Promise.resolve(1)
+  })
   guard = (await import('@/router')).beforeNavigation
 })
 
@@ -69,6 +77,23 @@ describe('merge route contracts', () => {
     mocks.users.isCrmUser.mockReturnValue(false)
     expect(await navigate('Projects')).toEqual({ name: 'Not Permitted' })
     expect(mocks.views.getDefaultView).not.toHaveBeenCalled()
+  })
+
+  it.each(['Projects', 'Project Tasks', 'Project Dashboard', 'Smart Timesheets', 'Employee Date Requests', 'Employee Project Assignments'])('hides %s when Smart Pro features are disabled', async (name) => {
+    mocks.smartPro.enabled = false
+    expect(await navigate(name)).toEqual({ name: 'Not Permitted Project' })
+    expect(mocks.views.getDefaultView).not.toHaveBeenCalled()
+  })
+
+  it('keeps non-project routes working when Smart Pro features are disabled', async () => {
+    mocks.smartPro.enabled = false
+    expect(await navigate('Dashboard')).toBeUndefined()
+  })
+
+  it('hides Smart Pro pages when the app is not installed', async () => {
+    mocks.smartPro.installed = false
+    mocks.smartPro.enabled = false
+    expect(await navigate('Projects')).toEqual({ name: 'Not Permitted Project' })
   })
 
   it.each([

@@ -262,6 +262,7 @@ import TimesheetIcon from '@/components/Icons/TimesheetIcon.vue'
 import ProjectIcon from '@/components/Icons/ProjectIcon.vue'
 import UserDropdown from '@/components/UserDropdown.vue'
 import { getNavigationItems } from '@/utils/navigation'
+import { ensureSmartProStatus, smartProEnabled } from '@/composables/smartPro'
 import ContactsIcon from '@/components/Icons/ContactsIcon.vue'
 import DealsIcon from '@/components/Icons/DealsIcon.vue'
 import LeadsIcon from '@/components/Icons/LeadsIcon.vue'
@@ -361,10 +362,12 @@ const canSendFeedback = useCanSendTrialFeedback()
 const openFeedback = () => (showTrialFeedbackModal.value = true)
 
 const { isProjectManager } = usersStore()
+ensureSmartProStatus()
 const links = computed(() =>
   getNavigationItems({
     mobile: props.mobile,
     projectManager: isProjectManager(),
+    smartPro: smartProEnabled.value,
   }),
 )
 const showFlow = hasFlowLauncher()

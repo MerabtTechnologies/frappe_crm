@@ -80,11 +80,12 @@ export const navigationItems = [
 export function getNavigationItems({
   mobile = false,
   projectManager = false,
+  smartPro = true,
 } = {}) {
   return navigationItems.filter(
     (item) =>
       router.hasRoute(item.route) &&
       (!mobile || !item.desktopOnly) &&
-      (!item.projectOnly || projectManager),
+      (!item.projectOnly || (projectManager && smartPro)),
   )
 }
