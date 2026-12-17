@@ -428,7 +428,7 @@ import { useCommandPaletteContext } from '@/composables/useCommandPalette'
 import { flattenCommandActions } from '@/utils/commandPalette'
 import { recordCommands } from '@/components/CommandPalette/recordCommands'
 import { useBroadcast } from '@/composables/useBroadcast'
-import { merabtCallEnabled } from '@/composables/settings'
+import { merabtCallEnabled, merabtSettings } from '@/composables/settings'
 import {
   createResource,
   Dropdown,
@@ -1120,11 +1120,19 @@ function setLostReason() {
 
 const showWonAmountModal = ref(false)
 
+// A deal can only be marked as Won with a payment on it while the Merabt setting is on.
+// Missing value (settings not loaded yet / never saved) keeps the feature enabled.
+function requirePaymentForWonDeal() {
+  const value = merabtSettings.value?.require_payment_for_won_deal
+  return value === undefined || value === null ? true : Boolean(Number(value))
+}
+
 function setWonAmount() {
   // console.log('Won Selected');
 
   if (
     getDealStatus(document.doc.status).type !== 'Won' ||
+    !requirePaymentForWonDeal() ||
     (document.doc.custom_paid_amount !== null &&
       document.doc.custom_paid_amount > 0)
   ) {
