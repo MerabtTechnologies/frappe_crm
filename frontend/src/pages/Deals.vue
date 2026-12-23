@@ -279,7 +279,8 @@ import { useBroadcast } from '@/composables/useBroadcast'
 import { useCrmOnboarding } from '@/composables/onboarding'
 import { Tooltip, Avatar, Dropdown } from 'frappe-ui'
 import { useRoute } from 'vue-router'
-import { ref, reactive, computed, h } from 'vue'
+import { ref, reactive, computed, h, onMounted, watch  } from 'vue'
+
 
 const { getFormattedPercent, getFormattedFloat, getFormattedCurrency } =
   getMeta('CRM Deal')
@@ -325,6 +326,13 @@ const triggerResize = ref(1)
 const updatedPageCount = ref(20)
 const viewControls = ref(null)
 
+watch(() => viewControls.value, (newVal) => {
+  if (newVal) {
+    // console.log('ViewControls loaded, available methods:', Object.keys(newVal))
+    // console.log('Has updateFilter?', typeof newVal.updateFilter)
+    // console.log('Has applyFilter?', typeof newVal.applyFilter)
+  }
+})
 function getRow(name, field) {
   function getValue(value) {
     if (value && typeof value === 'object' && !Array.isArray(value)) {
@@ -588,4 +596,204 @@ function after(d, isNew = false) {
     capture(a + '_updated')
   }
 }
+
+// ============ ADD FILTER FUNCTION FROM URL ============
+// In Deals view component
+// const applyFiltersFromURL = () => {
+//   const filtersParam = route.query.filters
+  
+//   if (!filtersParam) {
+//     return
+//   }
+  
+//   try {
+//     let filters = []
+    
+//     if (typeof filtersParam === 'string') {
+//       // Parse the JSON string
+//       filters = JSON.parse(filtersParam)
+//     } else if (Array.isArray(filtersParam)) {
+//       filters = filtersParam
+//     }
+    
+//     if (Array.isArray(filters) && filters.length > 0) {
+//       // Wait for ViewControls to be initialized
+//       const checkAndApply = () => {
+//         if (!viewControls.value || !deals.value.params) {
+//           setTimeout(checkAndApply, 100)
+//           return
+//         }
+        
+        
+//         // Method 1: Directly update the list params
+//         if (deals.value.params) {
+//           // Create a new filters object
+//           const filterObj = {}
+//           filters.forEach(filter => {
+//             if (filter.fieldname && filter.value !== undefined) {
+//               // Handle different conditions
+//               if (filter.condition === 'equals') {
+//                 filterObj[filter.fieldname] = filter.value
+//               } else {
+//                 // For other conditions, you might need different format
+//                 filterObj[filter.fieldname] = filter.value
+//               }
+//             }
+//           })
+          
+          
+//           // Update the list params
+//           deals.value.params.filters = filterObj
+          
+//           // Reload the list
+//           if (deals.value.reload) {
+//             deals.value.reload()
+//           } else {
+//             // Force reload by incrementing loadMore
+//             loadMore.value++
+//           }
+//         }
+//       }
+      
+//       // Start checking
+//       setTimeout(checkAndApply, 300)
+//     }
+//   } catch (error) {
+//     console.error('Error in applyFiltersFromURL:', error)
+//     console.error('Filters param was:', filtersParam)
+//   }
+// }
+const applyFiltersFromURL = () => {
+  const filtersParam = route.query.filters
+  
+  if (!filtersParam) {
+    return
+  }
+  
+  try {
+    let filters = []
+    
+    if (typeof filtersParam === 'string') {
+      // Parse the JSON string
+      filters = JSON.parse(filtersParam)
+    } else if (Array.isArray(filtersParam)) {
+      filters = filtersParam
+    }
+    
+    if (Array.isArray(filters) && filters.length > 0) {
+      // Wait for ViewControls to be initialized
+      const checkAndApply = () => {
+        if (!viewControls.value || !deals.value.params) {
+          setTimeout(checkAndApply, 100)
+          return
+        }
+        
+        // Create a new filters object with proper Frappe format
+        const filterObj = {}
+        
+        filters.forEach(filter => {
+          if (filter.fieldname && filter.value !== undefined) {
+            // Handle different conditions
+            if (filter.condition === 'between') {
+              // For "between" condition, Frappe expects ['between', [from, to]]
+              if (Array.isArray(filter.value)) {
+                filterObj[filter.fieldname] = ['between', filter.value]
+              } else {
+                filterObj[filter.fieldname] = filter.value
+              }
+            } else if (filter.condition === 'equals') {
+              // For "equals", just use the value
+              filterObj[filter.fieldname] = filter.value
+            } else if (filter.condition === '>=') {
+              filterObj[filter.fieldname] = ['>=', filter.value]
+            } else if (filter.condition === '<=') {
+              filterObj[filter.fieldname] = ['<=', filter.value]
+            } else if (filter.condition === '=') {
+              filterObj[filter.fieldname] = ['=', filter.value]
+            } else if (filter.condition === 'like') {
+              filterObj[filter.fieldname] = ['like', `%${filter.value}%`]
+            } else if (filter.condition === 'Not in') {
+              filterObj[filter.fieldname] = ['not in', filter.value]
+            // }else if (filter.condition === 'In') {
+            //   filterObj[filter.fieldname] = ['in', filter.value]
+            } 
+            else if (filter.condition === 'In' || filter.condition === 'in') {
+              // 🔴 FIX: For 'in' operator, Frappe expects ['in', [value1, value2]]
+              // But if there's only one value, it should still work with an array
+              if (Array.isArray(filter.value) && filter.value.length === 1) {
+                // For single value, use '=' operator instead
+                filterObj[filter.fieldname] = filter.value[0]
+              } else if (Array.isArray(filter.value) && filter.value.length > 1) {
+                filterObj[filter.fieldname] = ['in', filter.value]
+              } else {
+                filterObj[filter.fieldname] = filter.value
+              }
+            }
+            else if (filter.condition === '!=') {  // ✅ ADD THIS HANDLER
+              filterObj[filter.fieldname] = ['!=', filter.value]
+            }
+            // else if (filter.condition === 'is') {
+            //   // Handle 'is' condition properly for empty fields
+            //   if (filter.value === 'not set') {
+            //     // This is the correct format for "field is not set" in Frappe
+            //     filterObj[filter.fieldname] = ['is', 'not set']
+            //   } else {
+            //     filterObj[filter.fieldname] = ['is', filter.value]
+            //   }
+            // }
+
+            else if (filter.condition === 'is') {
+              if (filter.value === 'not set') {
+                // Field is empty or null
+                filterObj[filter.fieldname] = ['in', ['', null]]
+              } else if (filter.value === 'set') {
+                // ✅ FIX: Field is set (not empty)
+                filterObj[filter.fieldname] = ['!=', '']
+              } else {
+                filterObj[filter.fieldname] = ['is', filter.value]
+              }
+            }
+            else {
+              // Default: just use the value
+              filterObj[filter.fieldname] = filter.value
+            }
+          }
+        })
+        
+        console.log('Deals: Applying filters:', filterObj) // Debug log
+        
+        // Update the list params
+        deals.value.params.filters = filterObj
+        
+        // Reload the list
+        if (deals.value.reload) {
+          deals.value.reload()
+        } else {
+          // Force reload by incrementing loadMore
+          loadMore.value++
+        }
+      }
+      
+      // Start checking
+      setTimeout(checkAndApply, 300)
+    }
+  } catch (error) {
+    console.error('Error in applyFiltersFromURL:', error)
+    console.error('Filters param was:', filtersParam)
+  }
+}
+onMounted(() => {
+  // Wait a bit for ViewControls to initialize
+  setTimeout(() => {
+    applyFiltersFromURL()
+  }, 500)
+})
+
+watch(() => route.query.filters, () => {
+  // When filters in URL change, re-apply them
+  setTimeout(() => {
+    applyFiltersFromURL()
+  }, 100)
+})
+
 </script>

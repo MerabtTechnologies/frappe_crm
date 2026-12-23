@@ -14,6 +14,20 @@
       @click="emailBox.openEmailBox()"
     />
     <Button
+      v-else-if="title == 'Gamma'"
+      variant="solid"
+      :label="__('New Gamma')"
+      iconLeft="lucide-plus"
+      @click="modalRef.showGammaProposal()"
+    />
+    <Button
+      v-else-if="title == 'Quotations'"
+      variant="solid"
+      :label="__('New Quotations')"
+      iconLeft="lucide-plus"
+      @click="modalRef.showQuotation()"
+    />
+    <Button
       v-else-if="title == 'Comments'"
       variant="solid"
       :label="__('New Comment')"
@@ -32,12 +46,20 @@
       iconLeft="lucide-plus"
       @click="modalRef.showNote()"
     />
+
     <Button
       v-else-if="title == 'Tasks'"
       variant="solid"
       :label="__('New Task')"
       iconLeft="lucide-plus"
       @click="modalRef.showTask()"
+    />
+    <Button
+      v-else-if="title == 'Project Tasks'"
+      variant="solid"
+      :label="__('New Project Task')"
+      iconLeft="lucide-plus"
+      @click="modalRef.showProjectTask()"
     />
     <Button
       v-else-if="title == 'Attachments'"
@@ -59,7 +81,7 @@
       />
     </div>
     <Dropdown
-      v-else-if="title != 'Quotations'"
+      v-else-if="!['Quotations', 'ERPNext Quotations'].includes(title)"
       :options="defaultActions"
       @click.stop
     >
@@ -82,6 +104,7 @@ import CommentIcon from '@/components/Icons/CommentIcon.vue'
 import PhoneIcon from '@/components/Icons/PhoneIcon.vue'
 import NoteIcon from '@/components/Icons/NoteIcon.vue'
 import TaskIcon from '@/components/Icons/TaskIcon.vue'
+import ProjectTaskIcon from '@/components/Icons/ProjectTaskIcon.vue'
 import AttachmentIcon from '@/components/Icons/AttachmentIcon.vue'
 import WhatsAppIcon from '@/components/Icons/WhatsAppIcon.vue'
 import { globalStore } from '@/stores/global'
@@ -89,6 +112,7 @@ import { whatsappEnabled } from '@/composables/whatsapp'
 import { callEnabled } from '@/composables/telephony'
 import { Dropdown } from 'frappe-ui'
 import { computed, h } from 'vue'
+import QuotationIcon from '../Icons/QuotationIcon.vue'
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -113,6 +137,7 @@ const defaultActions = computed(() => {
       label: __('Email'),
       onClick: () => emailBox.value.openEmailBox(),
     },
+
     {
       icon: h(CommentIcon, { class: 'h-4 w-4' }),
       label: __('Comment'),
@@ -122,12 +147,26 @@ const defaultActions = computed(() => {
       icon: h(PhoneIcon, { class: 'h-4 w-4' }),
       label: __('Log a Call'),
       onClick: () => props.modalRef.createCallLog(),
+      condition: () =>
+        props.doc?.doctype !== 'Quotation' &&
+        props.doc?.doctype !== 'Event' &&
+        props.doc?.doctype !== 'Gamma Proposal' &&
+        props.doc?.doctype !== 'Project' &&
+        props.doc?.doctype !== 'Project Planning' &&
+        props.doc?.doctype !== 'Task',
     },
     {
       icon: h(PhoneIcon, { class: 'h-4 w-4' }),
       label: __('Make a Call'),
       onClick: () => makeCall(props.doc.mobile_no),
-      condition: () => callEnabled.value,
+      condition: () =>
+        props.doc?.doctype !== 'Quotation' &&
+        props.doc?.doctype !== 'Event' &&
+        props.doc?.doctype !== 'Gamma Proposal' &&
+        callEnabled.value &&
+        props.doc?.doctype !== 'Project' &&
+        props.doc?.doctype !== 'Project Planning' &&
+        props.doc?.doctype !== 'Task',
     },
     {
       icon: h(NoteIcon, { class: 'h-4 w-4' }),
@@ -138,6 +177,27 @@ const defaultActions = computed(() => {
       icon: h(TaskIcon, { class: 'h-4 w-4' }),
       label: __('Task'),
       onClick: () => props.modalRef.showTask(),
+      condition: () =>
+        props.doc?.doctype !== 'Quotation' &&
+        props.doc?.doctype !== 'Event' &&
+        props.doc?.doctype !== 'Gamma Proposal' &&
+        props.doc?.doctype !== 'Employee Project Assignment' &&
+        props.doc?.doctype !== 'Smart Project' &&
+        props.doc?.doctype !== 'Smart Task' &&
+        props.doc?.doctype !== 'Employee Date Request' &&
+        props.doc?.doctype !== 'Employee Project Assignments',
+    },
+    {
+      icon: h(ProjectTaskIcon, { class: 'h-4 w-4' }),
+      label: __('New Project Task'),
+      onClick: () => props.modalRef.showProjectTask(),
+      condition: () => props.doc?.doctype === 'Smart Project',
+    },
+    {
+      icon: h(ProjectTaskIcon, { class: 'h-4 w-4' }),
+      label: __('New Gamma Proposal'),
+      onClick: () => props.modalRef.showGammaProposal(),
+      condition: () => props.doc?.doctype === 'Gamma Proposal',
     },
     {
       icon: h(AttachmentIcon, { class: 'h-4 w-4' }),
@@ -148,7 +208,17 @@ const defaultActions = computed(() => {
       icon: h(WhatsAppIcon, { class: 'h-4 w-4' }),
       label: __('WhatsApp Message'),
       onClick: () => (activeTab.value = 'whatsapp'),
-      condition: () => whatsappEnabled.value,
+      condition: () =>
+        whatsappEnabled.value &&
+        props.doc?.doctype !== 'Project' &&
+        props.doc?.doctype !== 'Project Planning' &&
+        props.doc?.doctype !== 'Task',
+    },
+    {
+      icon: h(QuotationIcon, { class: 'h-4 w-4' }),
+      label: __('Quotation Action'),
+      onClick: () => props.modalRef.showQuotation(),
+      condition: () => props.doc?.doctype === 'Quotation',
     },
   ]
   return actions.filter((action) =>

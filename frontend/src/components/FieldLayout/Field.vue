@@ -43,6 +43,7 @@
           'HTML',
           'Geolocation',
           'Text Editor',
+          'Table',
         ].includes(field.fieldtype)
       "
       v-model="data[field.fieldname]"
@@ -58,6 +59,7 @@
       :doctype="field.options"
       :parentDoctype="doctype"
       :parentFieldname="field.fieldname"
+      :readOnly="field.read_only"
     />
     <Select
       v-else-if="field.fieldtype === 'Select' && hasOptionIcons"
@@ -116,9 +118,14 @@
       v-else-if="['Link', 'Dynamic Link'].includes(field.fieldtype)"
       class="flex gap-1"
     >
+      <!-- Fix the Link Field that not displaying correctly if the value is not a string -->
       <Link
         class="form-control flex-1 truncate"
-        :value="data[field.fieldname]"
+        :value="
+          typeof data[field.fieldname] === 'number'
+            ? String(data[field.fieldname])
+            : data[field.fieldname]
+        "
         :doctype="
           field.fieldtype == 'Link' ? field.options : data[field.options]
         "
@@ -406,6 +413,7 @@ const isNote = computed(() => unref(doctype) === 'FCRM Note')
 const docname = inject('docname', null)
 const preview = inject('preview')
 const isGridRow = inject('isGridRow')
+const rowReadOnly = inject('rowReadOnly', false)
 // Provided by the Data tab, and empty for any other record, so the icon
 // never shows in a modal's fields (Quick Entry, layout preview).
 const enrichedFieldnames = injectEnrichedFieldnames(doctype, docname)
@@ -613,6 +621,25 @@ const field = computed(() => {
       effectiveReadOnly || isFetchedFromLink(field, data.value),
     ),
   }
+  // Make fields read-only when the document is submitted (docstatus === 1)
+  // unless the field explicitly allows editing on submit via `allow_on_submit`.
+  const docstatus = isGridRow ? parentDoc?.docstatus : data.value?.docstatus
+  // Read-only rules:
+  // - If document is cancelled (docstatus === 2): everything is read-only.
+  // - If document is submitted (docstatus === 1): read-only unless `allow_on_submit`.
+  if (docstatus === 2) {
+    _field.read_only = true
+  } else if (docstatus === 1) {
+    _field.read_only = Boolean(field.read_only) || !field.allow_on_submit
+  } else {
+    _field.read_only = Boolean(field.read_only)
+  }
+
+  // If this field belongs to a grid row modal and the modal requested rowReadOnly,
+  // force the field to be read-only so modal shows non-editable values.
+  if (isGridRow && unref(rowReadOnly)) {
+    _field.read_only = true
+  }
 
   _field.visible = isFieldVisible(_field, scriptHidden)
   return _field
@@ -725,6 +752,12 @@ async function fieldChange(value, df) {
     : typeof value === 'object' && value !== null && 'value' in value
       ? value.value
       : value
+
+  if (df?.fieldtype === 'Datetime' && value) {
+    value = getFormat(value, 'YYYY-MM-DD HH:mm:ss')
+  } else if (df?.fieldtype === 'Date' && value) {
+    value = getFormat(value, 'YYYY-MM-DD')
+  }
 
   if (isGridRow) {
     await triggerOnChange(df.fieldname, value, data.value)

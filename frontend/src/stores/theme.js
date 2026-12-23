@@ -1,16 +1,15 @@
-import { useStorage } from '@vueuse/core'
+import { useColorScheme } from 'frappe-ui'
 
-export const theme = useStorage('theme', 'light')
+const { colorScheme, setColorScheme, toggleColorScheme } = useColorScheme()
+export const theme = colorScheme
 
 export function toggleTheme() {
-  const currentTheme = document.documentElement.getAttribute('data-theme')
-  theme.value = currentTheme === 'dark' ? 'light' : 'dark'
-  document.documentElement.setAttribute('data-theme', theme.value)
+  toggleColorScheme()
 }
 
 export function setTheme(value) {
-  theme.value = value || theme.value
-  if (['light', 'dark'].includes(theme.value)) {
-    document.documentElement.setAttribute('data-theme', theme.value)
-  }
+  const schemes = ['light', 'dark', 'system']
+  // No saved preference -> follow the OS colour scheme (same default as frappe-ui)
+  const scheme = value || localStorage.getItem('theme') || 'system'
+  setColorScheme(schemes.includes(scheme) ? scheme : 'system')
 }

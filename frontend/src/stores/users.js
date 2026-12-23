@@ -139,6 +139,17 @@ export const usersStore = defineStore('crm-users', () => {
     return getUser(email).role === 'Sales Manager' || isAdmin(email)
   }
 
+  function isSalesMasterManager(email) {
+    return getUser(email).role === 'Sales Master Manager' || isAdmin(email)
+  }
+  // check if user is project manager role is assigned
+  function isProjectManager(email) {
+    return (
+      Boolean(getUser(email).roles?.includes('Project Manager')) ||
+      isAdmin(email)
+    )
+  }
+
   function isWebsiteUser(email) {
     return getUser(email).user_type === 'Website User'
   }
@@ -161,7 +172,7 @@ export const usersStore = defineStore('crm-users', () => {
 
   const isCrmUser = (user) => {
     user = user || session.user
-    return users.data.crmUsers?.find((u) => u.name === user)
+    return users.data?.crmUsers?.find((u) => u.name === user)
   }
 
   return {
@@ -177,6 +188,8 @@ export const usersStore = defineStore('crm-users', () => {
     getUserRole,
     isWebsiteUser,
     isCrmUser,
+    isProjectManager,
+    isSalesMasterManager,
   }
 })
 
