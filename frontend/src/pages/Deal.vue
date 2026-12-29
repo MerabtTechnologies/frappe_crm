@@ -428,7 +428,11 @@ import { useCommandPaletteContext } from '@/composables/useCommandPalette'
 import { flattenCommandActions } from '@/utils/commandPalette'
 import { recordCommands } from '@/components/CommandPalette/recordCommands'
 import { useBroadcast } from '@/composables/useBroadcast'
-import { merabtCallEnabled, merabtSettings } from '@/composables/settings'
+import { merabtCallEnabled } from '@/composables/settings'
+import {
+  canSaveWonStatus,
+  useDealPaymentsFieldRules,
+} from '@/composables/useDealPayments'
 import {
   createResource,
   Dropdown,
@@ -482,6 +486,8 @@ const {
   scripts,
   error,
 } = useDocument('CRM Deal', props.dealId)
+
+useDealPaymentsFieldRules(document)
 
 const canDelete = computed(() => permissions.data?.permissions?.delete || false)
 
@@ -1049,10 +1055,7 @@ async function triggerStatusChange(value) {
     //TODO: show won amount modal
     // Removed to everything except setWonAmount() modal
 
-    setWonAmount()
-    // document.save.submit(null, {
-    //   onSuccess: () => reloadAssignees({ status: value }),
-    // })
+    setWonAmount({ status: value })
   } else {
     document.save.submit(null, {
       onSuccess: () => reloadResources({ status: value }),
@@ -1120,31 +1123,25 @@ function setLostReason() {
 
 const showWonAmountModal = ref(false)
 
-// A deal can only be marked as Won with a payment on it while the Merabt setting is on.
-// Missing value (settings not loaded yet / never saved) keeps the feature enabled.
-function requirePaymentForWonDeal() {
-  const value = merabtSettings.value?.require_payment_for_won_deal
-  return value === undefined || value === null ? true : Boolean(Number(value))
-}
+function setWonAmount(pendingChanges) {
+  const { allow } = canSaveWonStatus(
+    document,
+    pendingChanges,
+    getDealStatus,
+  )
 
-function setWonAmount() {
-  // console.log('Won Selected');
-
-  if (
-    getDealStatus(document.doc.status).type !== 'Won' ||
-    !requirePaymentForWonDeal() ||
-    (document.doc.custom_paid_amount !== null &&
-      document.doc.custom_paid_amount > 0)
-  ) {
-    document.save.submit()
+  if (!allow) {
+    toast.error(
+      __(
+        'Please set Paid Amount greater than zero before marking this deal as Won.',
+      ),
+    )
     return
   }
 
-  // reload the document to get the latest data
-  document.reload()
-  toast.error(
-    __('Please add payment entry against this deal to set the won status.'),
-  )
+  document.save.submit(null, {
+    onSuccess: () => reloadResources(pendingChanges),
+  })
 }
 
 function beforeStatusChange(data) {
@@ -1161,10 +1158,7 @@ function beforeStatusChange(data) {
   ) {
     //TODO: show won amount modal
     // Removed to everything except setWonAmount() modal
-    setWonAmount()
-    // document.save.submit(null, {
-    //   onSuccess: () => reloadAssignees(data),
-    // })
+    setWonAmount(data)
   } else {
     document.save.submit(null, {
       onSuccess: () => reloadResources(data),

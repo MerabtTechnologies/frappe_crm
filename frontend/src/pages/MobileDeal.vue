@@ -294,6 +294,10 @@ import { statusesStore } from '@/stores/statuses'
 import { getMeta } from '@/stores/meta'
 import { useDocument } from '@/data/document'
 import { isMobileView } from '@/composables/settings'
+import {
+  canSaveWonStatus,
+  useDealPaymentsFieldRules,
+} from '@/composables/useDealPayments'
 import { whatsappEnabled } from '@/composables/whatsapp'
 import { callEnabled } from '@/composables/telephony'
 import { canViewQuotations } from '@/composables/erpnext'
@@ -336,6 +340,8 @@ const {
   scripts,
   error,
 } = useDocument('CRM Deal', props.dealId)
+
+useDealPaymentsFieldRules(document)
 
 const doc = computed(() => document.doc || {})
 
@@ -665,7 +671,15 @@ function statusLabel(status) {
 
 async function triggerStatusChange(value) {
   await triggerOnChange('status', value)
-  setLostReason()
+  if (getDealStatus(value).type === 'Lost') {
+    setLostReason()
+  } else if (getDealStatus(value).type === 'Won') {
+    setWonAmount({ status: value })
+  } else {
+    document.save.submit(null, {
+      onSuccess: () => reloadAssignees({ status: value }),
+    })
+  }
 }
 
 const showLostReasonModal = ref(false)
@@ -683,12 +697,38 @@ function setLostReason() {
   showLostReasonModal.value = true
 }
 
+function setWonAmount(pendingChanges) {
+  const { allow } = canSaveWonStatus(
+    document,
+    pendingChanges,
+    getDealStatus,
+  )
+
+  if (!allow) {
+    toast.error(
+      __(
+        'Please set Paid Amount greater than zero before marking this deal as Won.',
+      ),
+    )
+    return
+  }
+
+  document.save.submit(null, {
+    onSuccess: () => reloadAssignees(pendingChanges),
+  })
+}
+
 function beforeStatusChange(data) {
   if (
     Object.hasOwn(data ?? {}, 'status') &&
     getDealStatus(data.status).type == 'Lost'
   ) {
     setLostReason()
+  } else if (
+    Object.hasOwn(data ?? {}, 'status') &&
+    getDealStatus(data.status).type == 'Won'
+  ) {
+    setWonAmount(data)
   } else {
     document.save.submit(null, {
       onSuccess: () => reloadAssignees(data),
